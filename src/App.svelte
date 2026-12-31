@@ -190,6 +190,8 @@
   .main { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; background: var(--bg); }
   .stage { position: relative; display: flex; flex: 1; min-height: 0; --pad-top: 22px; }
   .zen .stage { --pad-top: 11vh; }
+  /* 手机上没有工具栏垫着，正文要避开状态栏和右上角的退出按钮 */
+  :global(.mobile) .zen .main { padding-top: calc(56px + env(safe-area-inset-top)); }
   .stage :global(> .editor) { flex: 1; min-width: 0; }
   .stage.split :global(> .editor), .stage.split :global(> .reader) { flex: 1 1 50%; width: 50%; }
   .stage.split :global(> .reader) { border-left: 1px solid var(--line-2); }

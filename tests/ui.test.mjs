@@ -460,7 +460,7 @@ flowchart LR
   await done(page)
 })
 
-test('手机导出：版面撑满纸宽，标题不与下文分开', async () => {
+test('手机：专注模式不遮正文，导出撑满纸宽且标题不与下文分开', async () => {
   const context = await browser.newContext({ ...devices['iPhone 14 Pro'], defaultBrowserType: undefined })
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
@@ -468,6 +468,14 @@ test('手机导出：版面撑满纸宽，标题不与下文分开', async () =>
   page.on('pageerror', (e) => page.errors.push(e.message))
   await page.goto(url)
   await page.locator('.note', { hasText: '湖畔的清晨' }).tap()
+  // 专注模式里正文不钻到按钮下面
+  await page.getByLabel('更多').last().tap()
+  await page.locator('.menu button', { hasText: '专注模式' }).tap()
+  const bar = await page.locator('.zen-bar').boundingBox()
+  const heading = await page.locator('.cm-h1').first().boundingBox()
+  assert.ok(heading.y >= bar.y + bar.height, `标题 ${heading.y}，按钮底边 ${bar.y + bar.height}`)
+  await page.locator('.zen-bar .exit').tap()
+  await page.locator('.zen-bar').waitFor({ state: 'detached' })
   const save = async (long) => {
     await page.evaluate(() => (window.exported = null))
     await page.getByLabel('分享与导出').tap()

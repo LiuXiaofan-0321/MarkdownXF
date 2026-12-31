@@ -41,6 +41,7 @@ void (async () => {
       await tap('[aria-label="更多"]')
       await tap('.menu button', '专注模式')
       await until(() => $('.zen-bar') && !$('.bar'), '进入专注')
+      if ($('.cm-h1').getBoundingClientRect().top < $('.zen-bar').getBoundingClientRect().bottom) throw Error('专注模式的标题被按钮或状态栏挡住')
       await shot('专注')
       await tap('.zen-bar .exit')
       await until(() => !$('.zen-bar') && $('.bar'), '退出专注')

@@ -1,21 +1,47 @@
 {
-  "name": "markdown-xf-prototype",
+  "name": "markdownxf",
   "private": true,
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "build": "node build.mjs",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings --compiler-warnings class_directive_deprecated:ignore,const_tag_deprecated:ignore,action_deprecated:ignore",
+    "test": "vitest run",
+    "test:ui": "vite build --mode demo --outDir test-results/demo && node --test tests/ui.test.mjs",
+    "tauri": "tauri"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
+    "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
-    "esbuild": "^0.28.2",
-    "lucide": "^1.98.0",
+    "@fontsource-variable/inter": "^6.0.2",
+    "@lezer/common": "^1.5.7",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "@lucide/svelte": "^1.98.0",
+    "@tauri-apps/api": "^2.13.0",
+    "dompurify": "^3.5.2",
+    "katex": "^0.19.6",
     "markdown-it": "^15.3.0",
-    "playwright-core": "^1.66.1"
+    "markdown-it-footnote": "^4.2.0",
+    "mermaid": "^13.0.0",
+    "svelte": "^5.64.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^22.20.8",
+    "playwright-core": "^1.66.1",
+    "svelte-check": "^4.8.2",
+    "typescript": "~5.9",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

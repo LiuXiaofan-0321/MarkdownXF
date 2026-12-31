@@ -1,84 +1,276 @@
-import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright-core'
-import {mkdir,readFile} from 'node:fs/promises'
-import {existsSync} from 'node:fs'
-const executablePath = process.env.CHROME_PATH || [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { chromium } from 'playwright-core'
+
+const ROOT = path.resolve(import.meta.dirname, '../test-results/demo')
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' }
+const BROWSERS = [
+  process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/chromium'
-].find(existsSync)
-test('desktop, mobile, local files and offline editing',async t=>{
-  await mkdir('test-results',{recursive:true})
-  const browser=await chromium.launch({executablePath,headless:true})
-  t.after(()=>browser.close())
-  const page=await browser.newPage({viewport:{width:1440,height:960}})
-  page.setDefaultTimeout(3500)
-  const errors=[]
-  page.on('pageerror',e=>{console.error(e);errors.push(e)})
-  page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text())})
-  const requests=[]
-  page.on('request',r=>{if(/^https?:/.test(r.url())) requests.push(r.url())})
-  const click=a=>page.locator('[data-a="'+a+'"]:visible').first().click()
-  const shot=name=>page.screenshot({path:'test-results/'+name+'.png'})
-  await page.goto(new URL('../MarkdownXF.html',import.meta.url).href)
-  await shot('desktop')
-  assert.equal(await page.locator('article h1').textContent(),'湖畔的清晨')
-  await click('sync')
-  await click('conflict')
-  await click('merge')
-  await click('merged')
-  assert.match(await page.locator('#content').textContent(),/周六 8 点/)
-  await click('close')
-  await click('phone')
-  await shot('phone')
-  await click('back')
-  await click('doc-2')
-  assert.equal(await page.locator('article h1').textContent(),'京都散步地图')
-  await click('phone')
-  await click('doc-1')
-  await click('split')
-  await shot('split')
-  await page.locator('.task input').nth(1).check()
-  assert.match(await page.locator('.cm-content').textContent(),/\[x\] 带上/)
-  await click('read')
-  await page.locator('#search').fill('速查')
-  await page.locator('#search').press('Enter')
-  assert.equal(await page.locator('article h1').textContent(),'Markdown 速查')
-  await click('new')
-  await page.locator('#title').fill('中文草稿')
-  await click('create')
-  await page.keyboard.insertText('**一段文字**')
-  await click('read')
-  assert.equal(await page.locator('article strong').textContent(),'一段文字')
-  const name='我的 文件.md',content='# 外部文件\r\n\r\n<script>window.bad=true</script>\r\n\r\n![test](https://example.org/p.png)'
-  const chooser=page.waitForEvent('filechooser')
-  await click('open')
-  await (await chooser).setFiles({name,mimeType:'text/markdown',buffer:Buffer.from(content)})
-  await page.getByRole('heading',{name:'外部文件'}).waitFor()
-  assert.equal(await page.evaluate(()=>window.bad),undefined)
-  assert.deepEqual(requests,[])
-  await click('edit')
-  await page.keyboard.press('Control+End')
+]
+const LAKE = '/Users/me/我的笔记/旅行手记/湖畔的清晨.md'
+const CAMP = '/Users/me/我的笔记/旅行手记/周末露营.md'
+const LECTURE = '/Users/me/下载/课程讲义.md'
+let browser, server, url
+
+before(async () => {
+  server = http.createServer((req, res) => {
+    const name = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+    if (name === '/favicon.ico') return res.writeHead(204).end()
+    const file = path.join(ROOT, name === '/' ? 'index.html' : name)
+    if (!fs.existsSync(file)) return res.writeHead(404).end()
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' }).end(fs.readFileSync(file))
+  }).listen(0)
+  url = `http://localhost:${server.address().port}/`
+  browser = await chromium.launch({ executablePath: BROWSERS.find((p) => p && fs.existsSync(p)), args: ['--no-sandbox'] })
+})
+after(async () => {
+  await browser?.close()
+  server?.close()
+})
+
+async function open(query = '', size = { width: 1360, height: 860 }) {
+  const context = await browser.newContext({ viewport: size, permissions: ['clipboard-read', 'clipboard-write'] })
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  page.errors = []
+  page.on('pageerror', (e) => page.errors.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text()))
+  await page.goto(url + query)
+  await page.locator('.shell, .welcome').first().waitFor()
+  return page
+}
+const text = (page, p) => page.evaluate((p) => window.demo.files.get(p)?.text, p)
+const until = async (run, message) => {
+  for (let i = 0; i < 60; i++) {
+    if (await run()) return
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  assert.fail(message)
+}
+const done = async (page) => {
+  assert.deepEqual(page.errors, [])
+  await page.context().close()
+}
+
+describe('界面', { concurrency: 4 }, () => {
+test('打开笔记不改动文件，编辑后自动保存', async () => {
+  const page = await open()
+  const original = await text(page, LAKE)
+  await page.locator('.cm-image img').waitFor()
+  assert.equal(await page.locator('.cm-line', { hasText: '**' }).count(), 0, '标记应隐藏')
+  assert.equal(await page.locator('.cm-block table td').count(), 8)
+  await page.waitForTimeout(900)
+  assert.equal(await text(page, LAKE), original)
+
+  await page.locator('.cm-line', { hasText: '五点半' }).click()
+  await page.keyboard.press('End') // 先到折行处，再到段尾
+  await page.keyboard.press('End')
+  await page.keyboard.type('你好')
+  await until(async () => (await text(page, LAKE)).includes('**第一缕阳光**。你好'), '应自动保存')
+  assert.equal((await text(page, LAKE)).replace('你好', ''), original, '其他内容逐字不变')
+  await done(page)
+})
+
+test('光标靠近时显示标记，离开后隐藏', async () => {
+  const page = await open()
+  await page.locator('.cm-strong', { hasText: '第一缕阳光' }).click()
+  assert.equal(await page.locator('.cm-line', { hasText: '**第一缕阳光**' }).count(), 1)
+  await page.locator('.cm-line', { hasText: '租了一艘' }).click()
+  assert.equal(await page.locator('.cm-line', { hasText: '**第一缕阳光**' }).count(), 0)
+  await done(page)
+})
+
+test('在编辑和阅读视图里都能勾选任务', async () => {
+  const page = await open()
+  await page.locator('.cm-line', { hasText: '带上保温杯' }).locator('.check').click()
+  await until(async () => (await text(page, LAKE)).includes('- [x] 带上保温杯'), '编辑视图勾选')
+  await page.keyboard.press('Control+e')
+  await page.locator('.reader li', { hasText: '带上保温杯' }).locator('.check').click()
+  await until(async () => (await text(page, LAKE)).includes('- [ ] 带上保温杯'), '阅读视图取消')
+  await page.locator('.reader li.done', { hasText: '备份' }).waitFor()
+  await done(page)
+})
+
+test('格式快捷键可以来回切换，斜杠菜单能插入表格', async () => {
+  const page = await open()
+  await page.keyboard.press('Control+n')
+  await page.locator('.cm-focused').waitFor()
+  await page.waitForTimeout(80)
+  await page.keyboard.type('随手记')
   await page.keyboard.press('Enter')
-  await page.keyboard.insertText('补充')
-  const download=page.waitForEvent('download')
-  await click('save')
-  const result=await download
-  assert.equal(result.suggestedFilename(),name)
-  assert.equal(await readFile(await result.path(),'utf8'),content+'\r\n补充')
-  await click('read')
-  await page.setViewportSize({width:375,height:760})
-  await click('back')
-  await click('doc-1')
-  await page.locator('output').waitFor({state:'hidden',timeout:5000})
-  await shot('small')
-  assert.equal(await page.evaluate(()=>document.body.scrollWidth),375)
-  await click('more')
-  await click('settings')
-  await click('theme-dark')
-  await click('close')
-  await shot('dark')
-  assert.deepEqual(errors,[])
+  await page.keyboard.type('重点')
+  await page.keyboard.press('Shift+Home')
+  await page.locator('.bubble').waitFor()
+  await page.keyboard.press('Control+b')
+  const doc = () => page.evaluate(() => [...window.demo.files].sort((a, b) => b[1].time - a[1].time)[0])
+  await until(async () => (await doc())[1].text === '# 随手记\n**重点**', '加粗')
+  await page.keyboard.press('Control+b')
+  await until(async () => (await doc())[1].text === '# 随手记\n重点', '取消加粗')
+  assert.match((await doc())[0], /随手记\.md$/, '文件名跟随标题')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/biao')
+  await page.locator('.cm-tooltip-autocomplete li', { hasText: '表格' }).click()
+  await page.keyboard.type('项目')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('数量')
+  await until(async () => (await doc())[1].text.includes('| 项目 | 数量 | 列 3 |'), '表格内 Tab 跳格')
+  await done(page)
+})
+
+test('全文搜索、命令和键盘选择', async () => {
+  const page = await open()
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('面馆')
+  await page.locator('.results button', { hasText: '周末露营' }).waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('.note.on', { hasText: '周末露营' }).waitFor()
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('shense')
+  await page.locator('.results button', { hasText: '切换深色' }).waitFor()
+  await page.keyboard.press('Enter')
+  await until(() => page.evaluate(() => document.documentElement.dataset.theme === 'dark'), '切换深色')
+  await done(page)
+})
+
+test('外部修改：未编辑时静默更新，有修改时由用户决定', async () => {
+  const page = await open(`?open=${encodeURIComponent(LECTURE)}`)
+  await page.locator('.cm-line', { hasText: '极限的定义' }).waitFor()
+  await page.evaluate((p) => window.demo.edit(p, '# 第一讲\n\n别处改过。\n'), LECTURE)
+  await page.locator('.cm-line', { hasText: '别处改过' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('我的修改')
+  await page.locator('footer', { hasText: '有未保存的修改' }).waitFor()
+  await page.evaluate((p) => window.demo.edit(p, '# 第一讲\n\n又被改了。\n'), LECTURE)
+  await page.locator('.banner').waitFor()
+  await page.keyboard.press('Control+s')
+  assert.match(await text(page, LECTURE), /又被改了/, '冲突时不覆盖')
+  await page.locator('.banner button', { hasText: '用我的覆盖' }).click()
+  await until(async () => (await text(page, LECTURE)).includes('别处改过。我的修改'), '确认后覆盖')
+  await page.locator('.banner').waitFor({ state: 'detached' })
+  await done(page)
+})
+
+test('单独打开的文件不会自动保存，关闭前询问并留有草稿', async () => {
+  const page = await open(`?open=${encodeURIComponent(LECTURE)}`)
+  await page.locator('.cm-line', { hasText: '极限的定义' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('补充')
+  await until(() => page.evaluate((p) => window.demo.drafts.has(p), LECTURE), '草稿')
+  assert.doesNotMatch(await text(page, LECTURE), /补充/)
+  await page.keyboard.press('Control+w')
+  await page.locator('.ask').waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.cm-line', { hasText: '极限的定义。补充' }).count(), 1, '取消后仍在')
+  await page.keyboard.press('Control+w')
+  await page.locator('.ask .main-action').click()
+  await until(async () => (await text(page, LECTURE)).includes('极限的定义。补充'), '保存')
+  await done(page)
+})
+
+test('重命名、拖到文件夹和删除', async () => {
+  const page = await open()
+  await page.locator('.note', { hasText: '周末露营' }).click()
+  await page.locator('.name button').click()
+  await page.locator('.ask input').fill('露营计划')
+  await page.keyboard.press('Enter')
+  await until(async () => await text(page, CAMP.replace('周末露营', '露营计划')), '重命名')
+  await page.locator('.name button', { hasText: '露营计划' }).waitFor()
+  const note = await page.locator('.note', { hasText: '周末露营' }).boundingBox()
+  const folder = await page.locator('[data-folder="读书"]').boundingBox()
+  await page.mouse.move(note.x + 40, note.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(folder.x + 60, folder.y + 12, { steps: 6 })
+  await page.mouse.up()
+  await until(async () => await text(page, '/Users/me/我的笔记/读书/露营计划.md'), '移动')
+  await page.locator('.note', { hasText: '周末露营' }).click({ button: 'right' })
+  await page.locator('.menu button', { hasText: '删除' }).click()
+  await until(async () => !(await text(page, '/Users/me/我的笔记/读书/露营计划.md')), '删除')
+  await done(page)
+})
+
+test('同步冲突可以并排比较并保留两份', async () => {
+  const page = await open()
+  await page.locator('.status').click()
+  await page.getByPlaceholder('用户名/仓库名').fill('me/notes')
+  await page.getByPlaceholder('github_pat_…').fill('bad')
+  await page.keyboard.press('Enter')
+  await page.locator('.bad', { hasText: '令牌无效' }).waitFor()
+  await page.getByPlaceholder('github_pat_…').fill('good')
+  await page.keyboard.press('Enter')
+  await page.locator('.toast button', { hasText: '查看' }).click()
+  await page.locator('.theirs', { hasText: '八点' }).waitFor()
+  await page.locator('.mine', { hasText: '七点' }).waitFor()
+  await page.locator('button', { hasText: '两份都保留' }).click()
+  await until(async () => (await text(page, CAMP.replace('.md', ' (云端副本).md')))?.includes('八点'), '保留副本')
+  assert.match(await text(page, CAMP), /七点/)
+  await done(page)
+})
+
+test('外部内容不能执行脚本或偷偷联网', async () => {
+  const page = await open()
+  const requests = []
+  page.on('request', (r) => !r.url().startsWith(url) && !r.url().startsWith('blob:') && requests.push(r.url()))
+  await page.evaluate((p) => window.demo.edit(p, `# 测试\n\n<img src=x onerror="window.pwned=1"><script>window.pwned=1</script><iframe src="https://example.com"></iframe>\n\n<div style="position:fixed;inset:0">x</div>\n\n[点我](javascript:window.pwned=1) ![远程](https://example.com/a.png)\n`), LAKE)
+  await page.keyboard.press('Control+e')
+  await page.locator('.reader h1', { hasText: '测试' }).waitFor()
+  await page.locator('.reader .no-image', { hasText: '点按加载' }).waitFor()
+  assert.equal(await page.locator('.reader script, .reader iframe, .reader [style*=fixed], .reader [onerror], .reader a[href^=javascript]').count(), 0)
+  assert.equal(await page.evaluate(() => window.pwned), undefined)
+  assert.deepEqual(requests, [])
+  await done(page)
+})
+
+test('公式、图表、代码高亮与导出', async () => {
+  const page = await open()
+  await page.locator('.note', { hasText: '公式、图表与代码' }).click()
+  await page.keyboard.press('Control+e')
+  await page.locator('.reader .katex').first().waitFor()
+  await page.locator('.reader .diagram svg').waitFor()
+  await page.locator('.reader pre .tok-keyword').first().waitFor()
+  assert.equal(await page.locator('.reader .alert.tip').count(), 1)
+  await page.getByLabel('分享与导出').click()
+  await page.locator('.menu button', { hasText: '导出 HTML' }).click()
+  await until(() => page.evaluate(() => !!window.exported), '导出')
+  const html = await page.evaluate(() => window.exported)
+  assert.match(html, /<math/)
+  assert.match(html, /<svg/)
+  assert.doesNotMatch(html, /data-line|<script/)
+  await done(page)
+})
+
+test('窄窗口、首次使用和十万字长文', async () => {
+  const small = await open('', { width: 480, height: 760 })
+  await small.locator('.list .note', { hasText: '湖畔' }).click()
+  await small.locator('.cm-content').waitFor()
+  assert.ok(await small.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await done(small)
+
+  const fresh = await open('?welcome')
+  await fresh.locator('button', { hasText: '开始使用' }).click()
+  await fresh.locator('.cm-h1', { hasText: '欢迎使用 MarkdownXF' }).waitFor()
+  assert.equal(await fresh.locator('.note').count(), 3)
+  await done(fresh)
+
+  const page = await open()
+  await page.evaluate((p) => window.demo.edit(p, '# 长文\n\n' + '推开木屋的门，**湖面**还浮着一层薄雾。\n\n'.repeat(6000)), LAKE)
+  await page.locator('.cm-h1', { hasText: '长文' }).waitFor()
+  await page.locator('.cm-line', { hasText: '推开' }).first().click()
+  const ms = await page.evaluate(async () => {
+    const start = performance.now()
+    for (let i = 0; i < 20; i++) {
+      document.execCommand('insertText', false, '字')
+      await new Promise(requestAnimationFrame)
+    }
+    return (performance.now() - start) / 20
+  })
+  console.log(`长文输入每字 ${ms.toFixed(1)} ms`)
+  assert.ok(ms < 60)
+  await done(page)
+})
 })

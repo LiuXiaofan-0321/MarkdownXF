@@ -35,6 +35,9 @@ jobs:
       - run: npm test
       - run: npm run test:ui
         env: { CHROME_PATH: /usr/bin/google-chrome }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pdf, path: test-results/pdf }
 
   windows:
     runs-on: windows-latest

@@ -1,4 +1,4 @@
-// 在模拟器里的真实应用中运行，由 tests/ios.sh 注入。每个「截图」行之后留出时间给外面拍照。
+// 在模拟器里的真实应用中运行，由 tests/ios.sh 注入。每个「截图」行之后等外面拍好再继续。
 void (async () => {
   const say = (s) => (window.probe ??= []).push(s)
   const wait = (t) => new Promise((r) => setTimeout(r, t))
@@ -12,7 +12,12 @@ void (async () => {
     throw Error(`等不到：${what}`)
   }
   const tap = async (css, text = '') => (await until(() => $(css, text), `${css} ${text}`)).click()
-  const shot = async (name) => { await wait(700); say(`截图 ${name}`); await wait(2500) }
+  const shot = async (name) => {
+    await wait(700)
+    window.probeAck = false
+    say(`截图 ${name}`)
+    for (let i = 0; i < 300 && !window.probeAck; i++) await wait(100)
+  }
   const theme = '@THEME@'
   try {
     addEventListener('error', (e) => say(`脚本错误 ${e.message}`))

@@ -28,7 +28,7 @@ for theme in github night paper long; do
   find "$DATA/Library" -name probe.log -delete
   SIMCTL_CHILD_MDXF_SCRIPT="$(sed "s/@THEME@/$theme/" tests/ios.js)" xcrun simctl launch --terminate-running-process "$DEV" $ID
   LOG=""; seen=0
-  for _ in $(seq 1 500); do
+  for _ in $(seq 1 900); do
     sleep 0.2
     [ -n "$LOG" ] || LOG=$(find "$DATA/Library" -name probe.log 2>/dev/null | head -1)
     [ -n "$LOG" ] || continue
@@ -37,7 +37,7 @@ for theme in github night paper long; do
     new=$(sed -n "$((seen + 1)),${now}p" "$LOG"); seen=$now
     echo "$new" | tee -a smoke/$theme.log
     while read -r kind name _; do
-      if [ "$kind" = 截图 ]; then xcrun simctl io "$DEV" screenshot "smoke/ios-$theme-$name.png" > /dev/null 2>&1; fi
+      if [ "$kind" = 截图 ]; then xcrun simctl io "$DEV" screenshot "smoke/ios-$theme-$name.png" > /dev/null 2>&1; touch "${LOG%.log}.ack"; fi
     done <<< "$new"
     if grep -q '^结束' <<< "$new"; then break; fi
   done
@@ -53,5 +53,6 @@ for theme in github night paper long; do
   grep -q '^结束' smoke/$theme.log || { echo "$theme 没有跑完"; exit 1; }
   if grep -q '^失败\|^脚本错误' smoke/$theme.log; then exit 1; fi
   [ "$(head -c 4 smoke/ios-$theme.pdf)" = %PDF ] || { echo "$theme 没有生成 PDF"; exit 1; }
+  echo "$theme：$(mdls -raw -name kMDItemNumberOfPages smoke/ios-$theme.pdf 2>/dev/null || true) 页"
 done
 echo 通过

@@ -13,7 +13,7 @@ h3 { counter-increment: h3; font-size: 1.12em; } h4 { font-size: 1em; }
 .numbered h2::before { content: counter(h2) '\2003'; }
 .numbered h3::before { content: counter(h2) '.' counter(h3) '\2003'; }
 p { margin: 0 0 0.55em; text-align: justify; }
-.doc > p { text-indent: 2em; } .doc > p:has(> img:only-child), .doc > p:has(> .math[data-display]:only-child) { text-indent: 0; }
+:is(.doc, .bound) > p { text-indent: 2em; } :is(.doc, .bound) > p:has(> img:only-child), :is(.doc, .bound) > p:has(> .math[data-display]:only-child) { text-indent: 0; }
 ul, ol, pre, .table, blockquote, .math[data-display], .diagram { margin: 0.9em 0; }
 blockquote { margin-inline: 2em; padding: 0; border: 0; color: var(--fg); font-family: 'KaTeX_Main', Georgia, 'Kaiti SC', KaiTi, STKaiti, 'Noto Serif CJK SC', serif; }
 code { padding: 0; background: none; }

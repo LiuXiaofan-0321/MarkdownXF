@@ -139,7 +139,9 @@ try {
     }
     console.log('通过 专注模式')
 
-    while (await page.getByLabel('关闭文稿').count()) { await page.getByLabel('关闭文稿').first().click(); await wait(300) }
+    await page.keyboard.press('Control+w')
+    await page.locator('.tabs').waitFor({ state: 'detached' })
+    await page.getByLabel('关闭文稿').click()
     await page.locator('.empty h2').waitFor()
     await page.locator('.side .row', { hasText: '最近打开' }).click()
     await page.locator('.note', { hasText: '湖畔的清晨' }).waitFor()

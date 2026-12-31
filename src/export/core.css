@@ -82,7 +82,7 @@ summary { font-weight: 600; } details[open] > summary { margin-bottom: 0.5em; }
 .footnotes ol { margin: 0; } .footnotes p { margin: 0.2em 0; }
 .footnote-ref a { padding: 0 0.1em; }
 .page-break { height: 0; margin: 0; break-after: page; }
-.page-break + * { margin-top: 0; }
+.page-break + *, .page-break + .bound > :first-child, .doc > .bound:first-child > :first-child { margin-top: 0; }
 
 .tok-keyword, .tok-operatorKeyword, .tok-bool, .tok-atom { color: var(--k); }
 .tok-string, .tok-string2, .tok-inserted { color: var(--s); }

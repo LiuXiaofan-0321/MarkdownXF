@@ -1,6 +1,6 @@
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 import katexCss from 'katex/dist/katex.min.css?inline'
-import { call, type Paper } from './api'
+import { call, mobile, type Paper } from './api'
 import { app, type Doc } from './app.svelte'
 import { anchors, fillToc, frontMatter, isRemote, render } from './markdown'
 import { diagram, highlight, imagePath, localImage, math } from './rich'
@@ -138,6 +138,7 @@ function polish(root: HTMLElement, doc: Doc, o: ExportOptions) {
   root.querySelectorAll<HTMLElement>('.table').forEach((t) => {
     const n = t.querySelector('tr')?.childElementCount ?? 0
     t.classList.add(n <= 5 ? 'few' : n <= 8 ? 'many' : 'crowd')
+    if (t.querySelectorAll('tr').length <= 12) t.classList.add('keep')
   })
   // 直接写出来的长网址允许在任意字符处换行，否则两端对齐时会撑开前一行
   root.querySelectorAll('a').forEach((a) => /^(https?:\/\/|www\.)/.test(a.textContent ?? '') && a.classList.add('url'))
@@ -156,8 +157,25 @@ function polish(root: HTMLElement, doc: Doc, o: ExportOptions) {
   const lead = [...root.children].find((e) => e.localName === 'p' && (e.textContent ?? '').trim().length > 40 && !e.querySelector('img'))
   if (lead && /^[\p{L}\p{N}]/u.test(lead.textContent!.trim()) && lead.firstChild?.nodeType === Node.TEXT_NODE) lead.classList.add('lead')
   if (o.format === 'pdf') {
+    if (webkit) bind(root)
     root.querySelectorAll('details').forEach((d) => d.setAttribute('open', ''))
     root.querySelectorAll('.footnote-backref').forEach((a) => a.remove())
+  }
+}
+
+/** WebKit 不认 break-after: avoid，把标题和紧跟的一块包在一起，免得标题孤零零留在页底 */
+const webkit = !/Chrome\//.test(navigator.userAgent)
+function bind(root: HTMLElement) {
+  const heading = (e: Element) => /^H[1-6]$/.test(e.tagName)
+  const short = (e: Element) => e.matches('.keep, .diagram, .math, .alert, blockquote') || (e.localName === 'p' && (e.textContent ?? '').length < 500)
+  for (const h of [...root.children].filter(heading)) {
+    if (h.parentElement !== root) continue // 已经跟着上一级标题走了
+    const group = document.createElement('div')
+    group.className = 'keep bound'
+    h.before(group)
+    group.append(h)
+    while (group.nextElementSibling && heading(group.nextElementSibling)) group.append(group.nextElementSibling)
+    if (group.nextElementSibling && short(group.nextElementSibling)) group.append(group.nextElementSibling)
   }
 }
 
@@ -205,8 +223,12 @@ export async function compose(doc: Doc, o: ExportOptions, view: 'preview' | 'fil
       margin: long ? [0, 0, 0, 0] : [top, side, bottom, side],
       ink: { background: theme.bg, color: theme.muted, title: text, numbers: !!marks },
     }
+    // iOS 的打印按自己的比例排版。把版面撑到纸的宽度，左右边距画在网页里，比例才和预览一致
+    const native = mobile && view === 'file'
     css.push(
-      `@page{size:${paper.width}mm ${paper.height}mm;margin:${paper.margin.map((m) => `${m}mm`).join(' ')};background:${theme.bg};${marks}}`,
+      native ? `html{min-width:${w}mm}` : '',
+      native && !long ? `body{padding:0 ${side}mm}` : '',
+      `@page{size:${paper.width}mm ${paper.height}mm;margin:${native ? 0 : paper.margin.map((m) => `${m}mm`).join(' ')};background:${theme.bg};${marks}}`,
       marks ? '@page:first{@top-left{content:none}}' : '',
       long || view === 'preview' ? `body{padding:${top}mm ${side}mm ${bottom}mm}` : '',
       // 长页只有一张纸，手动分页在这里没有意义

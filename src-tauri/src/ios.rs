@@ -274,10 +274,11 @@ pub fn render(window: &WebviewWindow, html: String, paper: &Paper) -> Result<Vec
 }
 
 fn draw(page: &WebPage, paper: &Paper) -> Vec<u8> {
-    let [top, right, bottom, left] = paper.margin.map(|m| m * PT);
+    let [top, _, bottom, left] = paper.margin.map(|m| m * PT);
     let (width, height) = (paper.width * PT, paper.height * PT);
     let sheet = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(width, height));
-    let body = CGRect::new(CGPoint::new(left, top), CGSize::new(width - left - right, height - top - bottom));
+    // 左右边距已经画在网页里，见 export.ts
+    let body = CGRect::new(CGPoint::new(0.0, top), CGSize::new(width, height - top - bottom));
     let renderer = UIPrintPageRenderer::new();
     renderer.addPrintFormatter_startingAtPageAtIndex(&page.viewPrintFormatter(), 0);
     let data = NSMutableData::new();
@@ -354,8 +355,13 @@ pub fn drive(app: &AppHandle, data: &Path) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(3));
         let _ = window.eval(script);
+        // 外面拍好照片后放一个文件，脚本看到 probeAck 再继续
+        let ack = log.with_extension("ack");
         loop {
             std::thread::sleep(Duration::from_millis(200));
+            if fs::remove_file(&ack).is_ok() {
+                let _ = window.eval("window.probeAck=true");
+            }
             let log = log.clone();
             let _ = window.eval_with_callback("(window.probe||[]).splice(0).map(l=>l+'\\n').join('')", move |out: String| {
                 let text: String = serde_json::from_str(&out).unwrap_or_default();

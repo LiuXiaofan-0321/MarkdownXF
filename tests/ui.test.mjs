@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { chromium } from 'playwright-core'
+import { chromium, devices } from 'playwright-core'
 
 const ROOT = path.resolve(import.meta.dirname, '../test-results/demo')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' }
@@ -434,10 +434,12 @@ flowchart LR
   const other = await browser.newContext()
   const pdf = await other.newPage()
   const cdp = await other.newCDPSession(pdf)
-  const print = async ({ html }) => {
+  const print = async ({ html }, name) => {
     await pdf.setContent(html)
     await pdf.evaluate(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => 0)).concat([...document.images].map((i) => i.decode().catch(() => 0)))).then(() => 1)) // 与 pdf.rs 一致
     const r = await cdp.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, generateDocumentOutline: true, generateTaggedPDF: true })
+    fs.mkdirSync(path.join(ROOT, '../pdf'), { recursive: true })
+    fs.writeFileSync(path.join(ROOT, '../pdf', `${name}.pdf`), Buffer.from(r.data, 'base64')) // 留下来供查看
     const raw = Buffer.from(r.data, 'base64').toString('latin1')
     return { size: raw.length, pages: (raw.match(/\/Type \/Page\b/g) ?? []).length, outline: raw.includes('/Outlines') }
   }
@@ -445,7 +447,7 @@ flowchart LR
     await page.keyboard.press('Control+p')
     await page.locator(`[data-theme-id="${id}"]`).click()
     await page.frameLocator('.leaf iframe').locator(`html.theme-${id}`).waitFor()
-    const r = await print(await save())
+    const r = await print(await save(), id)
     assert.ok(r.size > 20_000 && r.pages >= 2 && r.outline, `${id} ${JSON.stringify(r)}`)
   }
   await page.keyboard.press('Control+p')
@@ -453,8 +455,40 @@ flowchart LR
   await page.waitForTimeout(150)
   const long = await save()
   assert.ok(long.paper.height > 200, `长页高度 ${long.paper.height}`)
-  assert.equal((await print(long)).pages, 1, '长页只有一张')
+  assert.equal((await print(long, 'long')).pages, 1, '长页只有一张')
   await other.close()
+  await done(page)
+})
+
+test('手机导出：版面撑满纸宽，标题不与下文分开', async () => {
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'], defaultBrowserType: undefined })
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  page.errors = []
+  page.on('pageerror', (e) => page.errors.push(e.message))
+  await page.goto(url)
+  await page.locator('.note', { hasText: '湖畔的清晨' }).tap()
+  const save = async (long) => {
+    await page.evaluate(() => (window.exported = null))
+    await page.getByLabel('分享与导出').tap()
+    await page.locator('.menu button', { hasText: '导出 PDF' }).tap()
+    await page.locator('.leaf.shown').waitFor()
+    if (long) await page.locator('.choice button', { hasText: '长页' }).tap()
+    await page.locator('footer .big').tap()
+    await page.waitForFunction(() => window.exported)
+    await page.locator('.sheet').waitFor({ state: 'detached' })
+    return page.evaluate(() => window.exported)
+  }
+  const { html, paper } = await save(false)
+  assert.match(html, /html\{min-width:210mm\}/)
+  assert.match(html, /body\{padding:0 18mm\}/)
+  assert.match(html, /@page\{size:210mm 297mm;margin:0;/)
+  assert.deepEqual(paper.margin, [19, 18, 20, 18])
+  assert.match(html, /<div class="keep bound"><h2[^>]*>在水面上<\/h2>\s*<p>/)
+  assert.match(html, /class="table[^"]* keep"/)
+  const long = await save(true)
+  assert.doesNotMatch(long.html, /body\{padding:0 /)
+  assert.ok(long.paper.height > 200)
   await done(page)
 })
 

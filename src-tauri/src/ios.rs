@@ -360,7 +360,7 @@ pub fn drive(app: &AppHandle, data: &Path) {
         let mut last = std::time::Instant::now();
         loop {
             std::thread::sleep(Duration::from_millis(200));
-            // 页面那边也记停顿。两边同时停是机器的问题，只有页面停才是应用卡住
+            // 页面那边也记停顿，方便对照。紧跟在截图后面的页面停顿是 simctl 截图造成的，不是应用卡住
             let gap = last.elapsed().as_millis();
             last = std::time::Instant::now();
             if gap > 2000 {

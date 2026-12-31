@@ -26,12 +26,13 @@ printf '# 架构\n\n客户端每十分钟取一次数据。\n' > "$DATA/Document
 for theme in github night paper long; do
   : > smoke/$theme.log
   xcrun simctl terminate "$DEV" $ID 2>/dev/null || true
-  find "$DATA/Library" -name probe.log -delete
+  # 应用随时在增删缓存，find 可能因为目录中途消失而报错，不算失败
+  find "$DATA/Library" -name probe.log -delete 2>/dev/null || true
   SIMCTL_CHILD_MDXF_SCRIPT="$(sed "s/@THEME@/$theme/" tests/ios.js)" xcrun simctl launch --terminate-running-process "$DEV" $ID
   LOG=""; seen=0
   for _ in $(seq 1 900); do
     sleep 0.2
-    [ -n "$LOG" ] || LOG=$(find "$DATA/Library" -name probe.log 2>/dev/null | head -1)
+    [ -n "$LOG" ] || LOG=$(find "$DATA/Library" -name probe.log 2>/dev/null | head -1 || true)
     [ -n "$LOG" ] || continue
     now=$(wc -l < "$LOG")
     [ "$now" -gt "$seen" ] || continue
@@ -42,7 +43,7 @@ for theme in github night paper long; do
     done <<< "$new"
     if grep -q '^结束' <<< "$new"; then break; fi
   done
-  PDF=$(find "$DATA/Library/Caches" -name '*.pdf' | head -1)
+  PDF=$(find "$DATA/Library/Caches" -name '*.pdf' 2>/dev/null | head -1 || true)
   if [ -n "$PDF" ]; then cp "$PDF" "smoke/ios-$theme.pdf"; rm "$PDF"; fi
 done
 xcrun simctl io "$DEV" screenshot smoke/ios-last.png > /dev/null 2>&1 || true

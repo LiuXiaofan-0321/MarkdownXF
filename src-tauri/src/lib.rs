@@ -284,10 +284,14 @@ fn boot(app: AppHandle, core: C) -> Boot {
         core.queue.lock().unwrap().take().unwrap_or_default().into_iter().partition(|p| p.is_dir());
     let (library, folders, recents) = {
         let mut g = core.grants.lock().unwrap();
+        let before = g.folders.len();
         for d in &dirs {
             if !g.roots().any(|r| same(r, d)) {
                 g.folders.push(d.clone());
             }
+        }
+        if g.folders.len() > before {
+            let _ = core.save_grants(&g);
         }
         (g.library.clone(), g.folders.clone(), g.files.iter().filter(|p| p.is_file()).cloned().collect())
     };

@@ -17,6 +17,7 @@ print(found[-1][2]); print(found[-1], file=sys.stderr)')
 xcrun simctl boot "$DEV" || true
 xcrun simctl bootstatus "$DEV" -b > /dev/null
 xcrun simctl install "$DEV" "$APP"
+xcrun simctl io "$DEV" screenshot smoke/ios-last.png > /dev/null 2>&1 || true # 第一次拍照很慢，先拍掉
 DATA=$(xcrun simctl get_app_container "$DEV" $ID data)
 mkdir -p "$DATA/Documents/docs"
 cp -R tests/fixtures/. "$DATA/Documents/"
@@ -50,9 +51,11 @@ xcrun simctl shutdown "$DEV" || true
 
 grep -q 手机上写的一行 smoke/edited.md || { echo "修改没有存到文件"; exit 1; }
 for theme in github night paper long; do
-  grep -q '^结束' smoke/$theme.log || { echo "$theme 没有跑完"; exit 1; }
+  grep -q '^结束' smoke/$theme.log || { echo "${theme} 没有跑完"; exit 1; }
   if grep -q '^失败\|^脚本错误' smoke/$theme.log; then exit 1; fi
-  [ "$(head -c 4 smoke/ios-$theme.pdf)" = %PDF ] || { echo "$theme 没有生成 PDF"; exit 1; }
-  echo "$theme：$(mdls -raw -name kMDItemNumberOfPages smoke/ios-$theme.pdf 2>/dev/null || true) 页"
+  [ "$(head -c 4 smoke/ios-$theme.pdf)" = %PDF ] || { echo "${theme} 没有生成 PDF"; exit 1; }
+  pages=$(python3 -c 'import re, sys; print(len(re.findall(rb"/Type\s*/Page\b", open(sys.argv[1], "rb").read())))' "smoke/ios-$theme.pdf")
+  echo "${theme}: ${pages} 页"
+  if [ "$theme" = long ] && [ "$pages" != 1 ]; then echo "长页应该只有一张"; exit 1; fi
 done
 echo 通过

@@ -5,13 +5,11 @@
   --fg: #111; --muted: #444; --line: #999; --soft: #f7f7f7; --accent: #123b7a; --radius: 0; --fs: 14.2px; --lh: 1.72;
   --k: #00338d; --s: #7a1f1f; --n: #1f5f3a; --c: #777; --f: #333; --t: #5b2c83;
 }
-body { counter-reset: h2 table; }
 h1 { margin: 0 0 0.9em; font-size: 1.75em; font-weight: 700; text-align: center; }
 .front { margin-bottom: 2em; text-align: center; } .by { font-size: 1em; text-align: center; text-indent: 0; }
-h2 { counter-increment: h2; counter-reset: h3; font-size: 1.3em; }
-h3 { counter-increment: h3; font-size: 1.12em; } h4 { font-size: 1em; }
-.numbered h2::before { content: counter(h2) '\2003'; }
-.numbered h3::before { content: counter(h2) '.' counter(h3) '\2003'; }
+h2 { font-size: 1.3em; }
+h3 { font-size: 1.12em; } h4 { font-size: 1em; }
+.numbered :is(h2, h3)[data-no]::before { content: attr(data-no) '\2003'; }
 p { margin: 0 0 0.55em; text-align: justify; }
 :is(.doc, .bound) > p { text-indent: 2em; } :is(.doc, .bound) > p:has(> img:only-child), :is(.doc, .bound) > p:has(> .math[data-display]:only-child) { text-indent: 0; }
 ul, ol, pre, .table, blockquote, .math[data-display], .diagram { margin: 0.9em 0; }

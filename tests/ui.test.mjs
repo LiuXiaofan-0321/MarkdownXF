@@ -486,9 +486,14 @@ test('手机导出：版面撑满纸宽，标题不与下文分开', async () =>
   assert.deepEqual(paper.margin, [19, 18, 20, 18])
   assert.match(html, /<div class="keep bound"><h2[^>]*>在水面上<\/h2>\s*<p>/)
   assert.match(html, /class="table[^"]* keep"/)
+  assert.deepEqual([...html.matchAll(/<h[23][^>]* data-no="([\d.]+)"/g)].map((m) => m[1]).slice(0, 3), ['1', '2', '3'], '章节编号连续')
   const long = await save(true)
   assert.doesNotMatch(long.html, /body\{padding:0 /)
   assert.ok(long.paper.height > 200)
+  await page.evaluate(([p]) => window.demo.edit(p, '# 词表\n\n术语\n: 解释\n: 又一条\n'), [LAKE])
+  await page.locator('.cm-content', { hasText: '词表' }).waitFor()
+  const terms = (await save(false)).html
+  assert.match(terms.slice(terms.indexOf('<dl')), /^<dl>\s*<div class="keep"><dt>术语<\/dt><dd>解释<\/dd><\/div>\s*<dd>又一条/)
   await done(page)
 })
 

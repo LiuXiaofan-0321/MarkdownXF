@@ -30,6 +30,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      # 没有中文字体时标题是空白，PDF 里也就没有书签
+      - run: sudo apt-get update -q && sudo apt-get install -yq fonts-noto-cjk
       - run: npm ci
       - run: npm run check
       - run: npm test

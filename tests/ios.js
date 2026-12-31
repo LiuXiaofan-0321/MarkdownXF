@@ -16,7 +16,7 @@ void (async () => {
     await wait(700)
     window.probeAck = false
     say(`截图 ${name}`)
-    for (let i = 0; i < 300 && !window.probeAck; i++) await wait(100)
+    for (let i = 0; i < 1200 && !window.probeAck; i++) await wait(100)
   }
   const theme = '@THEME@'
   try {

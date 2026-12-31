@@ -147,7 +147,15 @@ function polish(root: HTMLElement, doc: Doc, o: ExportOptions) {
   root.querySelectorAll('pre').forEach((p) => (p.textContent ?? '').split('\n').length <= 26 && p.classList.add('keep'))
   const h2 = [...root.querySelectorAll<HTMLElement>('h2')]
   // 作者自己编过号就不再加编号
-  if (!h2.some((h) => /^\s*(\d|[一二三四五六七八九十]+[、.]|第[一二三四五六七八九十\d]+)/.test(h.textContent ?? ''))) root.classList.add('numbered')
+  if (!h2.some((h) => /^\s*(\d|[一二三四五六七八九十]+[、.]|第[一二三四五六七八九十\d]+)/.test(h.textContent ?? ''))) {
+    root.classList.add('numbered')
+    let a = 0
+    let b = 0
+    // 编号写在标签上。用 CSS 计数器的话，标题外面多包一层就会从头数起
+    for (const h of root.querySelectorAll<HTMLElement>(':scope > :is(h2, h3)')) {
+      if (h.localName === 'h2') { h.dataset.no = String(++a); b = 0 } else if (a) h.dataset.no = `${a}.${++b}`
+    }
+  }
   if (o.theme === 'orange') h2.forEach((h) => {
     const s = document.createElement('span')
     s.className = 'tab'
@@ -176,6 +184,15 @@ function bind(root: HTMLElement) {
     group.append(h)
     while (group.nextElementSibling && heading(group.nextElementSibling)) group.append(group.nextElementSibling)
     if (group.nextElementSibling && short(group.nextElementSibling)) group.append(group.nextElementSibling)
+  }
+  // 术语和它的第一条解释也不分开
+  for (const t of root.querySelectorAll('dt')) {
+    const meaning = t.nextElementSibling
+    if (meaning?.localName !== 'dd') continue
+    const group = document.createElement('div')
+    group.className = 'keep'
+    t.before(group)
+    group.append(t, meaning)
   }
 }
 

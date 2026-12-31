@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri, shared-key: test }
+        with: { workspaces: src-tauri, shared-key: test, cache-on-failure: true }
       - run: mkdir dist
       - run: cargo test --lib
         working-directory: src-tauri
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri, shared-key: release }
+        with: { workspaces: src-tauri, shared-key: release, cache-on-failure: true }
       - run: npm ci
       - run: npx tauri build
       - uses: actions/upload-artifact@v4
@@ -69,7 +69,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri, shared-key: ios-simulator }
+        with: { workspaces: src-tauri, shared-key: ios-simulator, cache-on-failure: true }
       - run: npm ci
       - run: npx tauri ios init --ci
       - run: npx tauri icon src-tauri/icons/ios.svg -o src-tauri/icons-ios
@@ -89,7 +89,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: rustup target add aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri, shared-key: ios }
+        with: { workspaces: src-tauri, shared-key: ios, cache-on-failure: true }
       - run: npm ci
       - run: npx tauri ios init --ci
       - run: npx tauri icon src-tauri/icons/ios.svg -o src-tauri/icons-ios

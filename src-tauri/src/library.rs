@@ -74,6 +74,11 @@ static TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|\s)#([\p{L}\p{N}_/-]*[\p{L}_][\p{L}\p{N}_/-]*)").unwrap());
 static IMAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!\[([^\]]*)\]\(<?([^)>\s]+)>?[^)]*\)").unwrap());
 static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]*)\]\([^)]*\)").unwrap());
+/// 只起排版作用、放进摘要里没有意义的标记
+static MARK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\[toc\]$|^\\(?:newpage|pagebreak)$|^:::.*$|^\[![a-z]+\][+-]?|\[\^[^\]]+\]:?|</?[a-z][^>]*>").unwrap()
+});
+static PAIR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"==(\S(?:[^=]*\S)?)==|\+\+(\S(?:[^+]*\S)?)\+\+").unwrap());
 static LEAD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*(?:#{1,6}\s+|>\s?|[-+*]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+").unwrap());
 
@@ -98,6 +103,10 @@ pub fn join_rel(root: &Path, rel: &str) -> PathBuf {
 
 /// 文件夹显示名。盘符根目录没有名字，直接用路径。
 pub fn name_of(root: &Path) -> String {
+    // iOS 上应用自己的目录叫 Documents，在「文件」里显示的是应用名
+    if cfg!(target_os = "ios") && root.ends_with("Documents") && root.to_string_lossy().contains("/Containers/Data/Application/") {
+        return "MarkdownXF".into();
+    }
     root.file_name().map_or_else(|| root.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned())
 }
 
@@ -174,6 +183,8 @@ fn describe(text: &str, stem: &str) -> (String, String, Option<String>, Vec<Stri
             let s = IMAGE.replace_all(trimmed, "");
             let s = LINK.replace_all(&s, "$1");
             let s = LEAD.replace(&s, "");
+            let s = MARK.replace_all(&s, "");
+            let s = PAIR.replace_all(&s, "$1$2");
             let s = s.replace(['*', '`', '~', '|'], "");
             let s = s.trim();
             if !s.is_empty() && !s.chars().all(|c| "-:= $".contains(c)) {
@@ -373,6 +384,8 @@ mod tests {
         assert_eq!(excerpt, "五点半，被 鸟鸣 叫醒。 #湖 备份");
         assert_eq!(image.as_deref(), Some("./assets/a.jpg"));
         assert_eq!(tags, ["旅行", "摄影", "湖"]);
+        let noisy = "[TOC]\n\n==高亮==和++下划线++[^1]\n\n> [!TIP] 标题\n\n::: warning\n小心<br>\n:::\n\n\\newpage\n\n1 < 2，C++";
+        assert_eq!(describe(noisy, "x").1, "高亮和下划线 标题 小心 1 < 2，C++");
         assert_eq!(describe("正文", "文件名").0, "文件名");
         assert!(describe("修复 issue #123", "x").3.is_empty());
     }

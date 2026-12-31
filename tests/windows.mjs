@@ -37,23 +37,45 @@ $ws.SendKeys('^a'); Start-Sleep -Milliseconds 100; $ws.SendKeys('^v'); Start-Sle
 
 fs.mkdirSync(OUT, { recursive: true })
 for (const d of ['docs/接口', 'node_modules/x', 'src']) fs.mkdirSync(path.join(PROJECT, d), { recursive: true })
-fs.cpSync('tests/fixtures', PROJECT, { recursive: true })
+// Node 22 的 cpSync 在 Windows 上处理不好中文路径，逐个复制
+for (const f of fs.readdirSync('tests/fixtures', { recursive: true, withFileTypes: true })) {
+  if (!f.isFile()) continue
+  const from = path.join(f.parentPath, f.name)
+  const to = path.join(PROJECT, path.relative('tests/fixtures', from))
+  fs.mkdirSync(path.dirname(to), { recursive: true })
+  fs.copyFileSync(from, to)
+}
 fs.writeFileSync(path.join(PROJECT, 'README.md'), '# 极光天气\r\n\r\n先读[架构](docs/架构.md)。\r\n')
 fs.writeFileSync(path.join(PROJECT, 'docs/架构.md'), '# 架构\r\n\r\n每十分钟取一次数据。\r\n')
 fs.writeFileSync(path.join(PROJECT, 'docs/接口/预报.markdown'), '# 预报\r\n')
 fs.writeFileSync(path.join(PROJECT, 'node_modules/x/README.md'), '# 依赖\r\n')
 fs.writeFileSync(path.join(PROJECT, 'src/a.ts'), '1')
 
+const DEBUG = '--remote-debugging-port=9333'
+// 以管理员身份运行时 WebView2 不理会环境变量，只认系统策略。只在一次性的 CI 机器上写注册表
+if (process.env.CI) {
+  const r = spawnSync('reg', ['add', 'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', 'markdownxf.exe', '/d', DEBUG, '/f'], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+}
+
 async function start(...args) {
-  const app = spawn(EXE, args, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' } })
-  let browser
-  await until(async () => (browser = await chromium.connectOverCDP('http://127.0.0.1:9333')), '连接应用', 200)
+  const from = Date.now()
+  const app = spawn(EXE, args, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: DEBUG } })
+  let browser, why
+  for (let i = 0; i < 80 && !browser; i++) {
+    browser = await chromium.connectOverCDP('http://127.0.0.1:9333').catch((e) => { why = e; return wait(250) })
+  }
+  if (!browser) {
+    console.log(ps(`Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object CommandLine -notlike '*--type=*' | ForEach-Object CommandLine`))
+    throw why
+  }
   let page
   await until(() => (page = browser.contexts()[0].pages().find((p) => p.url().includes('tauri.localhost'))), '主窗口')
   page.setDefaultTimeout(10000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.locator('.shell, .welcome').first().waitFor()
+  console.log(`启动 ${Date.now() - from} ms`)
   return {
     page,
     close: async () => {

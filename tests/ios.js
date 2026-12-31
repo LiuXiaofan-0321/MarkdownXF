@@ -17,13 +17,10 @@ void (async () => {
   try {
     addEventListener('error', (e) => say(`脚本错误 ${e.message}`))
     if (theme === 'github') {
-      await until(() => $('.welcome h1'), '欢迎页')
-      await shot('欢迎')
-      await tap('.big')
       await until(() => $('.note', '全语法样张'), '列出「文件」里的文稿')
       await shot('列表')
       await tap('[aria-label="返回文件夹"]')
-      await until(() => $('[data-folder="docs"]'), '文件夹')
+      await until(() => $('.root', 'MarkdownXF') && $('[data-folder="docs"]'), '文件夹')
       await shot('文件夹')
       await tap('.row', '全部笔记')
       await tap('.note', '架构')

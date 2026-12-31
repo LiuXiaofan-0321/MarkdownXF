@@ -24,6 +24,8 @@ printf '# 架构\n\n客户端每十分钟取一次数据。\n' > "$DATA/Document
 
 for theme in github night paper long; do
   : > smoke/$theme.log
+  xcrun simctl terminate "$DEV" $ID 2>/dev/null || true
+  find "$DATA/Library" -name probe.log -delete
   SIMCTL_CHILD_MDXF_SCRIPT="$(sed "s/@THEME@/$theme/" tests/ios.js)" xcrun simctl launch --terminate-running-process "$DEV" $ID
   LOG=""; seen=0
   for _ in $(seq 1 500); do

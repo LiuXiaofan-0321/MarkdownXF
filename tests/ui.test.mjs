@@ -436,7 +436,8 @@ flowchart LR
   const cdp = await other.newCDPSession(pdf)
   const print = async ({ html }) => {
     await pdf.setContent(html)
-    const r = await cdp.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, generateDocumentOutline: true })
+    await pdf.evaluate(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => 0)).concat([...document.images].map((i) => i.decode().catch(() => 0)))).then(() => 1)) // 与 pdf.rs 一致
+    const r = await cdp.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, generateDocumentOutline: true, generateTaggedPDF: true })
     const raw = Buffer.from(r.data, 'base64').toString('latin1')
     return { size: raw.length, pages: (raw.match(/\/Type \/Page\b/g) ?? []).length, outline: raw.includes('/Outlines') }
   }

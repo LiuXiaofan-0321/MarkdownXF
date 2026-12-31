@@ -3,8 +3,10 @@ void (async () => {
   const say = (s) => (window.probe ??= []).push(s)
   const wait = (t) => new Promise((r) => setTimeout(r, t))
   const $ = (css, text = '') => [...document.querySelectorAll(css)].find((e) => e.textContent.includes(text))
+  // 云端的模拟器有时整个停住几十秒，所以既要时间到，也要真的查够次数才算失败
   const until = async (run, what, seconds = 15) => {
-    for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
+    const end = Date.now() + seconds * 1000
+    for (let i = 0; i < seconds * 10 || Date.now() < end; i++) {
       const v = await run()
       if (v) return v
       await wait(100)
@@ -19,6 +21,7 @@ void (async () => {
     for (let i = 0; i < 1200 && !window.probeAck; i++) await wait(100)
   }
   const theme = '@THEME@'
+  let opened = performance.now()
   try {
     addEventListener('error', (e) => say(`脚本错误 ${e.message}`))
     if (theme === 'github') {
@@ -47,9 +50,11 @@ void (async () => {
       await until(() => !$('.zen-bar') && $('.bar'), '退出专注')
       say('通过 列表、文件夹、编辑、专注')
       await tap('[aria-label="返回笔记列表"]')
+      opened = performance.now()
       await tap('.note', '全语法样张')
     }
     await until(() => $('.cm-content', '文字样式'), '打开样张')
+    say(`打开样张 ${Math.round(performance.now() - opened)} ms`)
     await tap('[aria-label="分享与导出"]')
     await tap('.menu button', '导出 PDF')
     await until(() => $('.leaf.shown'), '预览')

@@ -1,7 +1,7 @@
 /* 学术论文：Computer Modern 西文、自动编号、三线表 */
 :root {
-  --body: 'KaTeX_Main', 'Times New Roman', 'Songti SC', 'Source Han Serif SC', 'Noto Serif SC', 'Noto Serif CJK SC', STSong, SimSun, serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
-  --head: 'KaTeX_Main', 'Times New Roman', 'Songti SC', 'Heiti SC', 'Noto Serif SC', 'Noto Serif CJK SC', SimHei, 'Microsoft YaHei', serif;
+  --body: 'KaTeX_Main', 'Times New Roman', 'Songti SC', 'Source Han Serif SC', 'Noto Serif SC', 'Noto Serif CJK SC', 'Song Export', SimSun, serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+  --head: 'KaTeX_Main', 'Times New Roman', 'Songti SC', 'Heiti SC', 'Noto Serif SC', 'Noto Serif CJK SC', 'Song Export', 'Microsoft YaHei', serif;
   --fg: #111; --muted: #444; --line: #999; --soft: #f7f7f7; --accent: #123b7a; --radius: 0; --fs: 14.2px; --lh: 1.72;
   --k: #00338d; --s: #7a1f1f; --n: #1f5f3a; --c: #777; --f: #333; --t: #5b2c83;
 }
@@ -13,7 +13,7 @@ h3 { font-size: 1.12em; } h4 { font-size: 1em; }
 p { margin: 0 0 0.55em; text-align: justify; }
 :is(.doc, .bound) > p { text-indent: 2em; } :is(.doc, .bound) > p:has(> img:only-child), :is(.doc, .bound) > p:has(> .math[data-display]:only-child) { text-indent: 0; }
 ul, ol, pre, .table, blockquote, .math[data-display], .diagram { margin: 0.9em 0; }
-blockquote { margin-inline: 2em; padding: 0; border: 0; color: var(--fg); font-family: 'KaTeX_Main', Georgia, 'Kaiti SC', KaiTi, STKaiti, 'Noto Serif CJK SC', serif; }
+blockquote { margin-inline: 2em; padding: 0; border: 0; color: var(--fg); font-family: 'KaTeX_Main', Georgia, 'Kaiti SC', 'Kai Export', KaiTi, 'Noto Serif CJK SC', serif; }
 code { padding: 0; background: none; }
 pre { padding: 0.7em 0; border-top: 0.8px solid #111; border-bottom: 0.8px solid #111; background: none; font-size: 0.82em; }
 table { width: auto; min-width: 55%; margin: 0 auto; border-top: 1.6px solid #111; border-bottom: 1.6px solid #111; }

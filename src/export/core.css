@@ -1,7 +1,12 @@
 /* 所有导出风格共用的排版规则。风格文件只改变量和个别元素。 */
+/* Windows 的宋体和楷体没有粗体，系统模拟的粗体、斜体不会进入 PDF。加粗换成雅黑的真粗体，斜体由浏览器倾斜 */
+@font-face { font-family: 'Song Export'; font-weight: 400; src: local('SimSun'), local('宋体'); }
+@font-face { font-family: 'Song Export'; font-weight: 700; src: local('Microsoft YaHei Bold'), local('MicrosoftYaHei-Bold'), local('微软雅黑 Bold'); }
+@font-face { font-family: 'Kai Export'; font-weight: 400; src: local('KaiTi'), local('楷体'); }
+@font-face { font-family: 'Kai Export'; font-weight: 700; src: local('Microsoft YaHei Bold'), local('MicrosoftYaHei-Bold'), local('微软雅黑 Bold'); }
 :root {
   --sans: 'Inter Export', -apple-system, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
-  --serif: 'Iowan Old Style', Georgia, 'Times New Roman', 'Songti SC', 'Source Han Serif SC', 'Noto Serif SC', 'Noto Serif CJK SC', STZhongsong, SimSun, serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+  --serif: 'Iowan Old Style', Georgia, 'Times New Roman', 'Songti SC', 'Source Han Serif SC', 'Noto Serif SC', 'Noto Serif CJK SC', 'Song Export', SimSun, serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
   --mono: 'SF Mono', ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, 'Liberation Mono', 'Noto Sans Mono CJK SC', 'PingFang SC', 'Microsoft YaHei UI', monospace, 'Segoe UI Emoji', 'Noto Color Emoji';
   --body: var(--sans); --head: var(--body); --fs: 14.6px; --lh: 1.75;
   --bg: #fff; --fg: #1d1d1f; --muted: #6a6a70; --line: #dcdce0; --soft: #f5f5f7; --accent: #0066d6;

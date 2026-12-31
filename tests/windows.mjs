@@ -180,6 +180,7 @@ try {
       console.log(`通过 导出 ${id}：${pages} 页，${Math.round(raw.length / 1024)} KB，${Date.now() - from} ms`)
       assert.ok(raw.startsWith('%PDF') && raw.includes('/Outlines'), '有书签')
       if (id === 'long') assert.equal(pages, 1)
+      if (['paper', 'magazine', 'newsprint'].includes(id)) assert.ok(raw.includes('+MicrosoftYaHei-Bold'), '宋体的加粗用真粗体')
     }
   }
   await current.close()

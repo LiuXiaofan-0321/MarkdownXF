@@ -32,7 +32,7 @@
   const min = $derived(Math.min(...items.map((h) => h.level)))
 </script>
 
-<nav class="outline no-print" aria-label="大纲">
+<nav class="outline" aria-label="大纲">
   <h4>大纲</h4>
   {#each items as h, i (h.line)}
     <button class:on={i === current} style:padding-left="{12 + (h.level - min) * 12}px" onclick={() => app.jump(h.line)}>{h.text}</button>

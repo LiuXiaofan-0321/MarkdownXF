@@ -19,7 +19,7 @@
   }
 </script>
 
-<div class="tabs no-print" role="tablist">
+<div class="tabs" role="tablist">
   {#each app.docs as d (d.id)}
     <div class="tab" class:on={d === app.active} animate:flip={{ duration: 220 }}>
       <button class="x" aria-label="关闭 {d.name}" onclick={() => void app.close(d)}>{#if d.dirty && !app.autosaves(d)}<i></i>{/if}<X size={12} strokeWidth={2.4} /></button>

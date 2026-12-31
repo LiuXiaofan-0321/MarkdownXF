@@ -2,7 +2,7 @@
   import Cloud from '@lucide/svelte/icons/cloud'
   import Info from '@lucide/svelte/icons/info'
   import Keyboard from '@lucide/svelte/icons/keyboard'
-  import NotebookText from '@lucide/svelte/icons/notebook-text'
+  import FolderClosed from '@lucide/svelte/icons/folder'
   import Palette from '@lucide/svelte/icons/palette'
   import PenLine from '@lucide/svelte/icons/pen-line'
   import { call, reason } from '../lib/api'
@@ -16,7 +16,7 @@
   const tabs = [
     { id: 'look', label: '外观', icon: Palette, color: '#0a84ff' },
     { id: 'edit', label: '编辑', icon: PenLine, color: '#ff9500' },
-    { id: 'library', label: '笔记库', icon: NotebookText, color: '#ffb800' },
+    { id: 'library', label: '文件夹', icon: FolderClosed, color: '#ffb800' },
     { id: 'sync', label: '同步', icon: Cloud, color: '#32ade6' },
     { id: 'keys', label: '快捷键', icon: Keyboard, color: '#8e8e93' },
     { id: 'about', label: '关于', icon: Info, color: '#5856d6' },
@@ -25,8 +25,8 @@
   const accents = [['blue', '蓝色', '#007aff'], ['purple', '紫色', '#a550c8'], ['pink', '粉色', '#f0407f'], ['red', '红色', '#f0453d'], ['orange', '橙色', '#f07d0a'], ['green', '绿色', '#34a853'], ['graphite', '石墨', '#7a7a80']]
   const fonts = [['sans', '系统', '--font-ui'], ['serif', '衬线', '--font-serif'], ['mono', '等宽', '--font-mono']] as const
   const keys = [
-    ['搜索笔记与命令', 'Ctrl K'], ['新建笔记', 'Ctrl N'], ['打开文件', 'Ctrl O'], ['保存', 'Ctrl S'], ['关闭标签', 'Ctrl W'], ['切换标签', 'Ctrl Tab'],
-    ['编辑与阅读', 'Ctrl E'], ['分栏', 'Ctrl Shift E'], ['显示源码', 'Ctrl /'], ['侧栏', 'Ctrl \\'], ['大纲', 'Ctrl Shift O'], ['专注模式', 'F11'],
+    ['搜索笔记与命令', 'Ctrl K'], ['新建笔记', 'Ctrl N'], ['打开文件', 'Ctrl O'], ['打开文件夹', 'Ctrl Shift K'], ['导出 PDF', 'Ctrl P'], ['保存', 'Ctrl S'], ['关闭文稿', 'Ctrl W'], ['切换标签', 'Ctrl Tab'],
+    ['编辑与阅读', 'Ctrl E'], ['分栏', 'Ctrl Shift E'], ['显示源码', 'Ctrl /'], ['隐藏或显示侧栏', 'Ctrl \\'], ['大纲', 'Ctrl Shift O'], ['进入或退出专注', 'F11、Esc'],
     ['文内查找', 'Ctrl F'], ['粗体、斜体', 'Ctrl B、Ctrl I'], ['链接', 'Ctrl L'], ['标题 1 到 6', 'Ctrl 1…6'], ['恢复正文', 'Ctrl 0'], ['任务清单', 'Ctrl Shift 9'], ['调整字号', 'Ctrl + / −'], ['插入菜单', '行首输入 /'],
   ]
 
@@ -71,7 +71,7 @@
 {#snippet range(label: string, key: 'size' | 'leading' | 'width', min: number, max: number, step: number, unit = '')}
   <label class="line"><span class="grow">{label}</span><input type="range" {min} {max} {step} bind:value={s[key]} style:--p="{((s[key] - min) / (max - min)) * 100}%" aria-label={label} /><output>{key === 'leading' ? s[key].toFixed(2) : s[key]}{unit}</output></label>
 {/snippet}
-{#snippet toggle(label: string, hint: string, key: 'live' | 'typewriter' | 'dim' | 'spell' | 'autosave' | 'remoteImages' | 'syncAuto')}
+{#snippet toggle(label: string, hint: string, key: 'live' | 'typewriter' | 'dim' | 'spell' | 'blink' | 'autosave' | 'remoteImages' | 'syncAuto')}
   <div class="line"><span class="grow">{label}{#if hint}<small>{hint}</small>{/if}</span><Switch bind:checked={s[key]} {label} /></div>
 {/snippet}
 
@@ -105,21 +105,30 @@
         {@render toggle('边写边排版', '标记只在光标靠近时显示。关闭后始终显示 Markdown 源码。', 'live')}
         {@render toggle('打字机模式', '正在写的那一行保持在窗口中部。', 'typewriter')}
         {@render toggle('突出当前段落', '其余段落变淡。', 'dim')}
+        {@render toggle('光标闪烁', '关闭时光标常亮。打开后以柔和的明暗变化闪烁。', 'blink')}
         {@render toggle('拼写检查', '', 'spell')}
       </div>
       <div class="group">
-        {@render toggle('自动保存单独打开的文件', '笔记库内的笔记始终自动保存。关闭时按 Ctrl+S 保存，未保存的内容会留作草稿。', 'autosave')}
+        {@render toggle('自动保存单独打开的文件', '侧栏文件夹里的笔记始终自动保存。关闭时按 Ctrl+S 保存，未保存的内容会留作草稿。', 'autosave')}
         {@render toggle('自动加载网络图片', '关闭时点按图片再加载，对方网站不会知道你打开了文稿。', 'remoteImages')}
       </div>
     {:else if app.settingsTab === 'library'}
+      <h5>默认笔记库</h5>
       <div class="group">
-        <div class="line"><span class="grow">{app.library?.name ?? '尚未选择'}<small class="path">{app.library?.root ?? app.missing ?? '选一个文件夹，里面的 Markdown 会出现在列表中。'}</small></span><button class="btn" onclick={() => void app.chooseLibrary()}>{app.library ? '更换' : '选择'}…</button></div>
-        {#if app.library}<div class="line"><span class="grow">笔记</span><span class="dim">{app.notes.length} 篇，{app.folders.length} 个文件夹</span></div>{/if}
+        <div class="line"><span class="grow">{app.library?.name ?? '尚未选择'}<small class="path">{app.library?.root ?? app.missing ?? '新建的笔记会先放在这里，也只有它会参与 GitHub 同步。'}</small></span><button class="btn" onclick={() => void app.chooseLibrary()}>{app.library ? '更换' : '选择'}…</button></div>
+        {#if app.library}<div class="line"><span class="grow">内容</span><span class="dim">{app.library.notes.length} 篇，{app.library.folders.length} 个文件夹</span></div>{/if}
       </div>
-      <p class="note">笔记就是文件夹里的普通 .md 文件，可以随时用其他软件打开。这里不会往文件夹里添加索引或配置。</p>
+      <h5>打开的文件夹</h5>
+      <div class="group">
+        {#each app.roots.filter((r) => !r.main) as r (r.root)}
+          <div class="line"><span class="grow">{r.name}<small class="path">{r.missing ?? r.root}</small></span><span class="dim">{r.missing || r.loading ? '' : `${r.notes.length} 篇`}</span><button class="btn" onclick={() => void app.closeFolder(r.root)}>移除</button></div>
+        {/each}
+        <div class="line"><span class="grow dim">可以同时打开多个项目文件夹，里面的 Markdown 会列在侧栏。</span><button class="btn" onclick={() => void app.openFolder()}>打开文件夹…</button></div>
+      </div>
+      <p class="note">笔记就是文件夹里的普通 .md 文件，可以随时用其他软件打开。这里不会往文件夹里添加索引或配置，移除也不会删除文件。</p>
     {:else if app.settingsTab === 'sync'}
       {#if !app.library}
-        <p class="note">先选择笔记库，再设置同步。</p><button class="btn" onclick={() => (app.settingsTab = 'library')}>前往笔记库</button>
+        <p class="note">先选择默认笔记库，再设置同步。</p><button class="btn" onclick={() => (app.settingsTab = 'library')}>前往文件夹设置</button>
       {:else if app.sync}
         <div class="group">
           <div class="line"><span class="grow">{app.sync.repo}<small>{app.sync.branch} 分支 · {app.sync.private ? '私有' : '公开'}仓库</small></span><button class="btn" disabled={app.syncing} onclick={() => void app.syncNow()}>{app.syncing ? '正在同步…' : '立即同步'}</button></div>
@@ -130,7 +139,7 @@
         {#if app.syncError}<p class="note bad">{app.syncError.message}</p>{/if}
         <button class="btn text-danger" onclick={unbind}>断开同步</button>
       {:else}
-        <p class="note">笔记会同步到你自己的 GitHub 仓库，建议用一个专门的私有仓库。令牌保存在系统凭据库，不会写进任何文件。</p>
+        <p class="note">默认笔记库会同步到你自己的 GitHub 仓库，建议用一个专门的私有仓库。令牌保存在系统凭据库，不会写进任何文件。</p>
         <form class="group" onsubmit={(e) => { e.preventDefault(); void bind() }}>
           <label class="line"><span>仓库</span><input class="field" bind:value={repo} placeholder="用户名/仓库名" spellcheck="false" autocomplete="off" /></label>
           <label class="line"><span>分支</span><input class="field" bind:value={branch} placeholder="默认分支" spellcheck="false" autocomplete="off" /></label>
@@ -156,6 +165,7 @@
   nav i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6.5px; }
   section { flex: 1; min-width: 0; padding: 18px 24px 28px; overflow-y: auto; }
   h2 { margin-bottom: 14px; font-size: 17px; font-weight: 700; }
+  h5 { margin: 0 0 7px 4px; color: var(--text-2); font-size: 12px; font-weight: 600; }
   .group { margin-bottom: 16px; border-radius: 14px; background: var(--fill); }
   .line { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 8px 14px; }
   .line.slim { min-height: 36px; padding: 6px 14px; }
@@ -192,5 +202,5 @@
   input[type='range']::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.2); }
   .about { display: grid; justify-items: center; gap: 5px; padding: 36px 0; color: var(--text-2); }
   .about h3 { margin-top: 12px; color: var(--text); font-size: 20px; }
-  @media (max-width: 620px) { nav { width: 54px; } nav button { font-size: 0; } }
+  @media (max-width: 620px) { nav { width: 54px; padding: 16px 8px; } nav button { font-size: 0; } section { padding: 18px 16px 28px; } .line { flex-wrap: wrap; } input[type='range'] { width: 130px; } }
 </style>

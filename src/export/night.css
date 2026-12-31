@@ -1,0 +1,16 @@
+/* 夜航：深蓝底、霓虹色点缀，适合技术分享 */
+:root {
+  --bg: #0f1422; --fg: #dfe5f3; --muted: #8e9ab5; --line: #2b3550; --soft: #171f33; --accent: #7aa2ff; --radius: 10px; --chip: #7aa2ff24; --mark: #f5d76e; --code-bg: #0a0e19;
+  --k: #ff8fc7; --s: #9fe6b0; --n: #ffc777; --c: #67738f; --f: #86e1fc; --t: #c3a6ff;
+}
+h1 { font-size: 2.3em; letter-spacing: -0.02em; color: #fff; }
+h1::after { content: ''; display: block; width: 3.2em; height: 0.13em; margin-top: 0.32em; border-radius: 1em; background: linear-gradient(95deg, #7aa2ff, #c79bff 55%, #ff9ec7); }
+h2 { color: #fff; } h2::before { content: ''; display: inline-block; width: 0.42em; height: 0.42em; margin-right: 0.5em; border-radius: 50%; background: linear-gradient(135deg, #7aa2ff, #ff9ec7); vertical-align: 0.16em; }
+h3 { color: #b9c8ff; }
+code { color: #bcd0ff; } pre { border: 1px solid var(--line); } pre code { color: inherit; }
+blockquote { border-left-color: #7aa2ff; color: #aab6d2; }
+th { background: #1c2742; color: #fff; } tbody tr:nth-child(2n) { background: #131a2c; }
+input.check:checked { background-color: #5b86f0; border-color: #5b86f0; }
+.alert { --tone: #7aa2ff; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--tone) 38%, transparent); background: color-mix(in srgb, var(--tone) 11%, transparent); }
+.alert.tip { --tone: #7ddc93; } .alert.important { --tone: #c3a6ff; } .alert.warning { --tone: #ffc777; } .alert.caution { --tone: #ff8b94; }
+.toc { background: var(--soft); }

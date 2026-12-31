@@ -18,10 +18,15 @@
   const commands: [string, string, string, () => void][] = [
     ['新建笔记', 'new xinjian', 'Ctrl N', () => void app.create()],
     ['打开文件', 'open dakai', 'Ctrl O', () => void app.openFiles()],
+    ['打开文件夹', 'folder wenjianjia dakai', 'Ctrl Shift K', () => void app.openFolder()],
+    ['导出 PDF', 'pdf export daochu', 'Ctrl P', () => app.exportAs('pdf')],
+    ['导出 HTML', 'html export daochu', '', () => app.exportAs('html')],
     ['切换阅读视图', 'read yuedu', 'Ctrl E', () => (app.mode = app.mode === 'read' ? 'edit' : 'read')],
     ['切换分栏视图', 'split fenlan', 'Ctrl Shift E', () => (app.mode = app.mode === 'split' ? 'edit' : 'split')],
     ['显示或隐藏大纲', 'outline dagang', 'Ctrl Shift O', () => (app.outline = !app.outline)],
     ['切换深色与浅色', 'dark theme shense', '', () => (app.settings.theme = app.dark ? 'light' : 'dark')],
+    ['专注模式', 'zen focus zhuanzhu', 'F11', () => void app.setZen(true)],
+    ['关闭文稿', 'close guanbi', 'Ctrl W', () => void app.close()],
     ['打字机模式', 'typewriter daziji', '', () => (app.settings.typewriter = !app.settings.typewriter)],
     ['突出当前段落', 'focus dim zhuanzhu', '', () => (app.settings.dim = !app.settings.dim)],
     ['版本历史', 'history lishi', '', () => app.active?.path && (app.sheet = 'history')],
@@ -39,6 +44,10 @@
     const s = h.snippet.replace(/^[\s#>*-]+/, '')
     return s === h.title ? esc(app.noteOf(h.path)?.excerpt ?? '') : light(s, query)
   }
+  const place = (n: { root: string; rel: string }) => {
+    const name = app.rootOf(n.root)?.name ?? ''
+    return app.roots.length > 1 ? [name, parent(n.rel)].filter(Boolean).join(' › ') : parent(n.rel) || name
+  }
   const items = $derived.by<Item[]>(() => {
     const q = query.trim().toLowerCase()
     const found = commands
@@ -46,13 +55,13 @@
       .map<Item>(([title, , aside, run]) => ({ key: title, title, aside, command: true, run }))
     if (!q) {
       const recent = app.recents.slice(0, 7).map<Item>((p) => {
-        const n = app.noteOf(p)
-        return { key: p, title: n?.title ?? stem(p), sub: n ? parent(n.rel) || app.library?.name : p, run: (tab) => void app.openPath(p, { tab }) }
+        const n = app.known(p)
+        return { key: p, title: n?.title ?? stem(p), sub: n?.root ? place(n) : p, run: (tab) => void app.openPath(p, { tab }) }
       })
       return [...recent, ...commands.slice(0, 5).map<Item>(([title, , aside, run]) => ({ key: title, title, aside, command: true, run }))]
     }
     const notes = hits.map<Item>((h) => ({
-      key: h.path, title: h.title, html: snippet(h), sub: parent(h.rel) || app.library?.name,
+      key: h.path, title: h.title, html: snippet(h), sub: place(h),
       aside: h.count > 1 ? `${h.count} 处` : '', run: (tab) => void app.openPath(h.path, { tab, line: h.line > 1 ? h.line : undefined }),
     }))
     return [...notes, ...found]
@@ -90,7 +99,7 @@
   }
 </script>
 
-<div class="wrap no-print" role="presentation" in:fade={{ duration: 110 }} onpointerdown={(e) => e.target === e.currentTarget && (app.palette = false)}>
+<div class="wrap" role="presentation" in:fade={{ duration: 110 }} onpointerdown={(e) => e.target === e.currentTarget && (app.palette = false)}>
   <div class="palette glass" role="dialog" aria-modal="true" aria-label="搜索">
     <label><Search size={20} /><input bind:this={input} bind:value={query} onkeydown={key} placeholder="搜索笔记、正文或命令" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="results" aria-activedescendant="r{index}" /></label>
     {#if items.length}
@@ -129,5 +138,6 @@
   .snippet :global(mark) { background: none; color: var(--accent-text); font-weight: 700; }
   .on .snippet :global(mark) { color: #fff; }
   small { flex: none; max-width: 190px; color: var(--text-3); font-size: 11.5px; }
+  @media (pointer: coarse) { .wrap { padding: calc(12px + env(safe-area-inset-top)) 12px 0; } button { min-height: 52px; } b { font-size: 16px; } .snippet { font-size: 13.5px; } }
   p { padding: 26px; border-top: 0.5px solid var(--line); color: var(--text-3); text-align: center; }
 </style>

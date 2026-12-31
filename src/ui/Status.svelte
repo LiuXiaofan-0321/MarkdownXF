@@ -9,19 +9,29 @@
     const t = setTimeout(() => (words = doc ? countWords(doc.text) : 0), 200)
     return () => clearTimeout(t)
   })
+  // 平时每停一下就保存一次，文字跟着跳会分神，只有迟迟没写进去才说明
+  let late = $state(false)
+  $effect(() => {
+    const doc = app.active
+    void doc?.rev
+    late = false
+    if (!doc?.dirty) return
+    const t = setTimeout(() => (late = true), 4000)
+    return () => clearTimeout(t)
+  })
   const saved = $derived.by(() => {
     const d = app.active
     if (!d) return ''
     if (!d.path) return d.dirty ? '尚未保存 · 已留草稿' : '新文稿'
     if (d.banner) return '等待处理'
-    if (d.dirty) return app.autosaves(d) ? '正在保存…' : '有未保存的修改'
-    return '已保存'
+    if (app.autosaves(d)) return d.dirty && late ? '正在保存…' : '自动保存'
+    return d.dirty ? '有未保存的修改' : '已保存'
   })
 </script>
 
 {#if app.active}
   {@const f = app.active.format}
-  <footer class="no-print">
+  <footer>
     <span role="status">{saved}</span>
     <span class="grow"></span>
     {#if app.selected}<span>已选 {app.selected}</span>{/if}
@@ -32,5 +42,5 @@
 {/if}
 
 <style>
-  footer { display: flex; align-items: center; gap: 14px; flex: none; height: 28px; padding: 0 20px 4px; color: var(--text-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  footer { display: flex; align-items: center; gap: 14px; flex: none; height: calc(28px + env(safe-area-inset-bottom)); padding: 0 20px calc(4px + env(safe-area-inset-bottom)); color: var(--text-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 </style>

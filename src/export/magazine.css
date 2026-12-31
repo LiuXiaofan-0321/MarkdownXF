@@ -1,0 +1,22 @@
+/* 杂志：暖白纸、大标题、首字下沉 */
+:root {
+  --body: var(--serif); --bg: #fffdf8; --fg: #26221d; --muted: #857a6c; --line: #e2d9ca; --soft: #f7f1e6; --accent: #b4492b; --radius: 2px; --fs: 15px; --lh: 1.86; --mark: #f9dfb3;
+  --k: #a13d63; --s: #7a5b14; --n: #2f6690; --c: #9b8f80; --f: #3d6b57; --t: #7b4b94;
+}
+h1 { margin: 0 0 0.6em; padding-bottom: 0.5em; border-bottom: 1px solid var(--fg); font-size: 2.75em; font-weight: 700; line-height: 1.16; letter-spacing: -0.02em; }
+h1::before { content: ''; display: block; width: 54px; height: 6px; margin-bottom: 0.32em; background: var(--accent); }
+.front h1 { margin-bottom: 0.35em; } .by { font-family: var(--sans); font-size: 0.8em; letter-spacing: 0.08em; }
+h2 { margin-top: 2em; font-size: 1.62em; letter-spacing: -0.01em; }
+h3 { color: var(--accent); font-size: 1.18em; }
+h4 { font-family: var(--sans); font-size: 0.86em; letter-spacing: 0.06em; }
+p { text-align: justify; }
+.lead::first-letter { float: left; padding: 0.06em 0.1em 0 0; color: var(--accent); font-size: 3.35em; font-weight: 700; line-height: 0.86; }
+blockquote { margin: 1.6em 0; padding: 0.7em 2.2em; border: 0; border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); color: var(--accent); font-size: 1.16em; line-height: 1.7; text-align: center; }
+blockquote p { text-align: center; }
+.table { border-top: 2px solid var(--fg); border-bottom: 1px solid var(--fg); }
+table { font-family: var(--sans); font-size: 0.85em; } th, td { border: 0; border-bottom: 1px solid var(--line); } tr:last-child td { border-bottom: 0; }
+th { color: var(--accent); }
+hr { width: auto; height: auto; background: none; text-align: center; } hr::before { content: '✦   ✦   ✦'; color: var(--accent); font-size: 0.8em; }
+li::marker { color: var(--accent); }
+.alert { margin: 1.3em 0; padding: 1em 1.3em; border: 1px solid var(--line); border-left: 4px solid var(--tone); background: var(--soft); font-size: 1em; text-align: left; line-height: 1.8; } .alert p { text-align: left; }
+.toc { border: 0; border-top: 2px solid var(--fg); border-bottom: 1px solid var(--line); border-radius: 0; font-family: var(--sans); font-size: 0.88em; }

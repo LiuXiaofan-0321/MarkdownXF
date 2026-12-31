@@ -151,13 +151,15 @@ input.check:checked {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
-@media print {
-  html, body, #app { height: auto; overflow: visible; }
-  body { background: #fff; }
-  .no-print { display: none !important; }
-}
-#print { display: none; }
-@media print {
-  body.printing > #app { display: none; }
-  body.printing > #print { display: block; }
-}
+/* 手机：防止点按高亮、双击缩放和整页回弹，触控目标放大 */
+.mobile body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; overscroll-behavior: none; touch-action: manipulation; font-size: 15px; }
+.mobile button:hover:not(:disabled):not(.on):not(.primary):not(.current):not(.btn) { background-color: transparent; }
+.mobile .icon-btn { width: 40px; height: 40px; }
+.mobile .icon-btn svg { width: 21px; height: 21px; }
+.mobile .capsule { height: 42px; border-radius: 21px; }
+.mobile .btn { min-height: 40px; padding: 0 18px; border-radius: 12px; }
+.mobile .field { height: 44px; font-size: 16px; }
+.mobile .menu button { height: 44px; font-size: 16px; }
+.mobile .menu kbd { display: none; }
+.mobile .cm-editor .cm-content { padding: 6px 20px calc(48vh + var(--keyboard, 0px)); }
+.mobile .sheet { width: 100vw !important; max-width: none !important; height: calc(100% - 20px - env(safe-area-inset-top)) !important; max-height: none !important; align-self: end; border-radius: 22px 22px 0 0; }

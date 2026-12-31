@@ -32,7 +32,7 @@
   }
 </script>
 
-<div class="scrim no-print" in:fade={{ duration: 120 }}>
+<div class="scrim" in:fade={{ duration: 120 }}>
   <div class="ask glass" role="alertdialog" aria-modal="true" aria-label={ask.title} tabindex="-1" bind:this={box} onkeydown={key}>
     <h3>{ask.title}</h3>
     {#if ask.body}<p>{ask.body}</p>{/if}

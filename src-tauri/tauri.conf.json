@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "MarkdownXF",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "identifier": "com.markdownxf.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -30,7 +30,7 @@
         "default-src": "'self'",
         "script-src": "'self'",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' blob: data: https:",
+        "img-src": "'self' blob: data: https: http:",
         "font-src": "'self' data:",
         "connect-src": "'self' ipc: http://ipc.localhost",
         "object-src": "'none'",
@@ -52,9 +52,11 @@
         "name": "Markdown 文稿",
         "description": "Markdown 文稿",
         "mimeType": "text/markdown",
+        "contentTypes": ["net.daringfireball.markdown"],
         "role": "Editor"
       }
     ],
+    "iOS": { "minimumSystemVersion": "16.4" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
       "nsis": {

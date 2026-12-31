@@ -3,27 +3,32 @@ import type { EditorView } from '@codemirror/view'
 import type { Component } from 'svelte'
 import { createSetup, type EditorOptions } from '../editor/setup'
 import {
-  call, frame, kindOf, listen, reason,
-  type AppError, type Delta, type FileDoc, type Format, type Library, type Note, type SyncInfo,
+  call, frame, kindOf, listen, mobile, reason,
+  type AppError, type Delta, type FileDoc, type Folder, type Format, type Note, type SyncInfo,
 } from './api'
+import { EXPORT, type ExportOptions } from './themes'
 import { frontMatter } from './markdown'
-import { base, debounce, minimalChange, parent, readBase64, samePath, stem } from './util'
+import { base, debounce, minimalChange, parent, pathKey, readBase64, samePath, stem } from './util'
 import { WELCOME } from './welcome'
 
 export type Mode = 'edit' | 'split' | 'read'
-export type View = { kind: 'all' | 'recent' | 'star' } | { kind: 'folder' | 'tag'; value: string }
-export type Sheet = 'settings' | 'history' | 'conflicts' | null
+export type View = { kind: 'all' | 'recent' | 'star' } | { kind: 'tag'; value: string } | { kind: 'folder'; root: string; value: string }
+export type Sheet = 'settings' | 'history' | 'conflicts' | 'export' | null
+/** 窄窗口和手机上一次只显示一栏 */
+export type Pane = 'side' | 'list' | 'doc'
 
 export interface Settings {
   theme: 'auto' | 'light' | 'dark'; accent: string; font: 'sans' | 'serif' | 'mono'
   size: number; leading: number; width: number
-  live: boolean; typewriter: boolean; dim: boolean; spell: boolean
+  live: boolean; typewriter: boolean; dim: boolean; spell: boolean; blink: boolean
   autosave: boolean; remoteImages: boolean; syncAuto: boolean; sort: 'modified' | 'title'
+  export: ExportOptions
 }
 export const DEFAULTS: Settings = {
   theme: 'auto', accent: 'blue', font: 'sans', size: 16, leading: 1.75, width: 720,
-  live: true, typewriter: false, dim: false, spell: false,
+  live: true, typewriter: false, dim: false, spell: false, blink: false,
   autosave: false, remoteImages: false, syncAuto: true, sort: 'modified',
+  export: EXPORT,
 }
 
 export interface MenuItem {
@@ -73,10 +78,13 @@ class App {
   ready = $state(false)
   version = $state('')
   settings = $state<Settings>({ ...DEFAULTS })
-  library = $state.raw<{ root: string; name: string } | null>(null)
+  /** 侧栏里的顶层文件夹。默认笔记库在最前，其余是打开的项目 */
+  roots = $state.raw<Folder[]>([])
   missing = $state<string | null>(null)
-  notes = $state.raw<Note[]>([])
-  folders = $state.raw<string[]>([])
+  /** 不在任何文件夹内的文稿信息，供「最近打开」和星标使用 */
+  loose = $state.raw<Map<string, Note>>(new Map())
+  /** 这次运行里新建的空文件夹。项目里的空文件夹平时不显示，刚建的要看得见 */
+  fresh = $state.raw<Set<string>>(new Set())
   recents = $state.raw<string[]>([])
   stars = $state.raw<Set<string>>(new Set())
   view = $state.raw<View>({ kind: 'all' })
@@ -85,6 +93,8 @@ class App {
   mode = $state<Mode>('edit')
   sidebar = $state(true)
   list = $state(true)
+  pane = $state<Pane>('doc')
+  narrow = $state(false)
   outline = $state(false)
   zen = $state(false)
   open = $state<string[]>([])
@@ -115,16 +125,23 @@ class App {
     files: (files) => void this.insertFiles(files),
   })
 
+  /** 默认笔记库。同步和「新建」默认针对它 */
+  readonly library = $derived(this.roots.find((r) => r.main) ?? null)
+  /** 文件夹可能互相嵌套，同一篇只算一次 */
+  readonly #index = $derived.by(() => {
+    const m = new Map<string, Note>()
+    for (const r of this.roots) for (const n of r.notes) if (!m.has(pathKey(n.path))) m.set(pathKey(n.path), n)
+    return m
+  })
+  readonly notes = $derived([...this.#index.values()])
+
   readonly shown = $derived.by(() => {
     const v = this.view
+    if (v.kind === 'recent') return this.recents.map((p) => this.known(p)).filter((n) => !!n)
     let list = this.notes
-    if (v.kind === 'star') list = list.filter((n) => this.stars.has(n.rel))
-    else if (v.kind === 'folder') list = list.filter((n) => n.rel.startsWith(v.value + '/'))
+    if (v.kind === 'star') list = [...list, ...this.loose.values()].filter((n) => this.stars.has(pathKey(n.path)))
+    else if (v.kind === 'folder') list = (this.rootOf(v.root)?.notes ?? []).filter((n) => !v.value || n.rel.startsWith(v.value + '/'))
     else if (v.kind === 'tag') list = list.filter((n) => n.tags.includes(v.value))
-    if (v.kind === 'recent') {
-      const order = new Map(this.recents.map((p, i) => [p, i]))
-      return list.filter((n) => order.has(n.path)).sort((a, b) => order.get(a.path)! - order.get(b.path)!)
-    }
     return this.settings.sort === 'title'
       ? list.toSorted((a, b) => a.title.localeCompare(b.title, 'zh-CN', { numeric: true }))
       : list.toSorted((a, b) => b.modified - a.modified)
@@ -137,35 +154,56 @@ class App {
   })
 
   get options(): EditorOptions {
-    const { live, typewriter, dim, spell } = this.settings
-    return { live, typewriter, dim, spell }
+    const { live, typewriter, dim, spell, blink } = this.settings
+    return { live, typewriter, dim, spell, blink }
   }
   get activeNote() { return this.active?.path ? this.noteOf(this.active.path) : undefined }
-  noteOf(path: string) { return this.notes.find((n) => samePath(n.path, path)) }
+  noteOf(path: string) { return this.#index.get(pathKey(path)) }
+  rootOf(root: string) { return this.roots.find((r) => samePath(r.root, root)) }
+  /** 包括单独打开的文件。内容还没读到时先用文件名顶上 */
+  known(path: string): Note | undefined {
+    const n = this.noteOf(path) ?? this.loose.get(pathKey(path))
+    if (n || !this.docs.some((d) => samePath(d.path, path))) return n
+    return { root: '', rel: base(path), path, title: stem(path), excerpt: '', image: null, tags: [], modified: Date.now() }
+  }
+  starred(note: Note) { return this.stars.has(pathKey(note.path)) }
   inLibrary(doc: Doc) { return !!doc.path && !!this.noteOf(doc.path) }
   autosaves(doc: Doc) { return !!doc.path && !doc.readonly && !doc.banner && (this.settings.autosave || this.inLibrary(doc)) }
 
   // ---- 启动与会话 ----
 
   async start() {
+    // 文件夹在后台读取，很小的几乎立刻就读完，必须先登记再启动，否则会错过结果
+    await Promise.all([
+      listen('library', (d) => this.#delta(d)),
+      listen('folder', ({ folder, reveal }) => {
+        this.#put(folder)
+        if (folder.missing && reveal) this.fail({ message: folder.missing })
+        else if (reveal) this.#reveal(folder.root)
+      }),
+      listen('disk', (l) => l.forEach((c) => void this.#disk(c.path, c.hash))),
+      listen('open-files', (paths) => void this.openAll(paths)),
+      listen('drop-images', (l) => void this.insertImages(l.map((i) => ({ ...i, alt: i.name })))),
+    ])
     const b = await call('boot')
     const s = (b.state ?? {}) as Partial<Record<string, any>>
-    Object.assign(this.settings, s.settings)
+    Object.assign(this.settings, s.settings, { export: { ...EXPORT, ...s.settings?.export } })
     this.version = b.version
     this.mode = s.mode ?? 'edit'
     this.sidebar = s.sidebar ?? true
     this.list = s.list ?? true
     this.outline = s.outline ?? false
-    this.open = s.open ?? []
     this.recents = s.recents ?? b.recents
-    this.stars = new Set(s.stars ?? [])
     this.missing = b.missing
-    if (b.library) this.#setLibrary(b.library)
-
-    listen('library', (d) => this.#delta(d))
-    listen('disk', (l) => l.forEach((c) => void this.#disk(c.path, c.hash)))
-    listen('open-files', (paths) => void this.openAll(paths))
-    listen('drop-images', (l) => void this.insertImages(l.map((i) => ({ ...i, alt: i.name }))))
+    if (b.library) this.#put(b.library)
+    for (const root of b.folders) if (!this.rootOf(root)) this.#put({ root, name: base(root) || root, main: false, missing: null, notes: [], folders: [], loading: true })
+    // 1.0 只有一个笔记库，展开状态和星标记的是相对路径
+    const main = b.library?.root
+    const open = (s.open as string[]) ?? []
+    this.open = open.map((k) => (k.includes('|') || !main ? k : this.keyOf(main, k)))
+    if (main && !open.some((k) => k.includes('|'))) this.open.unshift(this.keyOf(main))
+    this.stars = new Set(((s.stars as string[]) ?? []).map((p) => pathKey(/^([/\\]|[a-z]:)/i.test(p) || !main ? p : this.join(main, p))))
+    if (b.reveal) this.#reveal(b.reveal)
 
     // 双击文件启动时先显示那一篇，其余标签随后恢复
     if (b.open.length) await this.openAll(b.open)
@@ -175,8 +213,11 @@ class App {
       if (last) this.activate(last)
     }
     for (const d of b.drafts) await this.#recover(d)
-    if (!this.active && this.library && this.shown[0]) await this.openPath(this.shown[0].path, { quiet: true })
+    // 上次特意关掉了所有文稿，就不再自作主张打开一篇
+    if (!this.active && this.library && !s.tabs && this.shown[0]) await this.openPath(this.shown[0].path, { quiet: true })
+    this.pane = b.open.length || (!mobile && !this.narrow) ? 'doc' : 'list'
     this.ready = true
+    void this.#peek()
     void this.refreshSync().then(() => this.settings.syncAuto && setTimeout(() => void this.syncNow(true), 2500))
     setInterval(() => this.settings.syncAuto && void this.syncNow(true), 5 * 60_000)
   }
@@ -215,11 +256,68 @@ class App {
 
   // ---- 笔记库 ----
 
-  #setLibrary(l: Library) {
-    this.library = { root: l.root, name: l.name }
-    this.notes = l.notes
-    this.folders = l.folders
-    this.missing = null
+  keyOf(root: string, rel = '') { return `${pathKey(root)}|${rel}` }
+  join(root: string, rel: string) {
+    const sep = root.includes('\\') ? '\\' : '/'
+    return [root.replace(/[\\/]$/, ''), ...rel.split('/').filter(Boolean)].join(sep)
+  }
+
+  #put(f: Folder) {
+    const old = this.roots.findIndex((r) => samePath(r.root, f.root))
+    if (f.main) {
+      this.roots = [f, ...this.roots.filter((r, i) => !r.main && i !== old)]
+      this.missing = null
+    } else this.roots = old < 0 ? [...this.roots, f] : this.roots.toSpliced(old, 1, f)
+  }
+
+  /** 在侧栏里展开并选中一个顶层文件夹 */
+  #reveal(root: string) {
+    const key = this.keyOf(root)
+    if (!this.open.includes(key)) this.open.push(key)
+    this.sidebar = true
+    this.view = { kind: 'folder', root, value: '' }
+    this.pane = 'list'
+    this.persist()
+  }
+
+  async openFolder() {
+    await this.try(async () => {
+      const f = await call('open_folder')
+      if (!f) return
+      this.#put(f)
+      this.#reveal(f.root)
+      const n = f.notes.length
+      this.say(n ? `「${f.name}」里有 ${n} 篇 Markdown` : `「${f.name}」里还没有 Markdown 文件`)
+    })
+  }
+
+  /** 只从侧栏移除，磁盘上的文件不动 */
+  async closeFolder(root: string) {
+    const f = this.rootOf(root)
+    if (!f || f.main) return
+    await this.try(async () => {
+      await this.flush()
+      for (const d of [...this.docs]) if (d.path && !d.dirty && samePath(this.noteOf(d.path)?.root ?? null, root)) this.#drop(d)
+      await call('close_folder', { root })
+      this.roots = this.roots.filter((r) => r !== f)
+      if (this.view.kind === 'folder' && samePath(this.view.root, root)) this.view = { kind: 'all' }
+      this.persist()
+      this.say(`已从侧栏移除「${f.name}」，文件还在原处`)
+    })
+  }
+
+  /** 读取文件夹之外那些文稿的标题和摘要 */
+  async #peek(paths = [...new Set([...this.recents, ...this.stars])].filter((p) => !this.noteOf(p))) {
+    if (!paths.length) return
+    const list = await call('peek', { paths }).catch(() => [])
+    const m = new Map(this.loose)
+    for (const n of list) m.set(pathKey(n.path), n)
+    this.loose = m
+  }
+
+  forget(path: string) {
+    this.recents = this.recents.filter((p) => !samePath(p, path))
+    this.persist()
   }
 
   async chooseLibrary() {
@@ -233,56 +331,67 @@ class App {
   async defaultLibrary() {
     await this.try(async () => {
       const l = await call('default_library')
-      const fresh = !l.notes.length
-      this.#setLibrary(l)
-      if (fresh) {
-        let first = ''
-        for (const [folder, name, text] of WELCOME) {
-          if (folder && !this.folders.includes(folder)) await call('create_folder', { parent: '', name: folder })
-          first = await call('create_note', { folder, name, text })
-        }
-        await this.openPath(first)
-      } else await this.#enter(l)
+      if (l.notes.length) return this.#enter(l)
+      this.#put(l)
+      this.sidebar = this.list = true
+      this.open = [this.keyOf(l.root)]
+      const made = new Set(l.folders)
+      let first = ''
+      for (const [folder, name, text] of WELCOME) {
+        if (folder && !made.has(folder)) await call('create_folder', { root: l.root, parent: '', name: folder })
+        made.add(folder)
+        first = await call('create_note', { root: l.root, folder, name, text })
+      }
+      await this.openPath(first)
+      if (this.narrow) this.pane = 'list'
     })
   }
 
-  async #enter(l: Library) {
-    this.#setLibrary(l)
+  async #enter(l: Folder) {
+    this.#put(l)
     this.view = { kind: 'all' }
     this.sidebar = this.list = true
-    this.docs = this.docs.filter((d) => d.dirty)
-    this.active = null
-    if (this.shown[0]) await this.openPath(this.shown[0].path)
+    const key = this.keyOf(l.root)
+    if (!this.open.includes(key)) this.open.push(key)
+    const newest = l.notes.toSorted((a, b) => b.modified - a.modified)[0]
+    if (newest) await this.openPath(newest.path)
+    if (this.narrow) this.pane = 'list'
     this.persist()
     await this.refreshSync()
   }
 
   #delta(d: Delta) {
+    const r = this.rootOf(d.root)
+    if (!r) return
     const gone = new Set([...d.remove, ...d.upsert.map((n) => n.rel)])
-    this.notes = [...this.notes.filter((n) => !gone.has(n.rel)), ...d.upsert]
-    this.folders = d.folders
-    if (this.view.kind === 'folder' && !d.folders.includes(this.view.value)) this.view = { kind: 'all' }
-    this.#idleSync()
+    this.#put({ ...r, notes: [...r.notes.filter((n) => !gone.has(n.rel)), ...d.upsert], folders: d.folders })
+    const v = this.view
+    if (v.kind === 'folder' && v.value && samePath(v.root, d.root) && !d.folders.includes(v.value)) this.view = { kind: 'all' }
+    if (r.main) this.#idleSync()
   }
 
   select(view: View) {
     this.view = view
     this.list = true
+    this.pane = 'list'
   }
 
   star(note: Note) {
     const s = new Set(this.stars)
-    if (!s.delete(note.rel)) s.add(note.rel)
+    const key = pathKey(note.path)
+    if (!s.delete(key)) s.add(key)
     this.stars = s
     this.persist()
   }
 
-  async create(folder?: string, text = '# ', name = '未命名笔记') {
-    if (!this.library) return this.blank()
-    const dir = folder ?? (this.view.kind === 'folder' ? this.view.value : '')
+  async create(where?: { root: string; folder: string }, text = '# ', name = '未命名笔记') {
+    const v = this.view
+    const usable = this.library ?? this.roots.find((r) => !r.missing && !r.loading)
+    const at = where ?? (v.kind === 'folder' && !this.rootOf(v.root)?.missing ? { root: v.root, folder: v.value } : usable && { root: usable.root, folder: '' })
+    if (!at) return this.blank()
     await this.try(async () => {
-      const path = await call('create_note', { folder: dir, name, text })
-      if (this.view.kind === 'star' || this.view.kind === 'tag' || this.view.kind === 'recent') this.view = { kind: 'all' }
+      const path = await call('create_note', { ...at, name, text })
+      if (v.kind === 'star' || v.kind === 'tag' || v.kind === 'recent') this.view = { kind: 'all' }
       const doc = await this.openPath(path)
       if (doc) doc.autoName = name === '未命名笔记'
       this.focusEnd()
@@ -290,6 +399,7 @@ class App {
   }
 
   blank() {
+    this.pane = 'doc'
     const doc = this.#create('', FORMAT)
     const used = new Set(this.docs.map((d) => d.untitled))
     for (let i = 1; used.has(doc.untitled); i++) doc.untitled = `未命名 ${i + 1}`
@@ -308,13 +418,12 @@ class App {
   }
 
   async rename(path: string, name: string, numbered = false) {
-    const note = this.noteOf(path)
     const to = await call('rename_note', { path, name, numbered })
-    this.#moved(path, to, note)
+    this.#moved(path, to)
     return to
   }
 
-  #moved(from: string, to: string, note?: Note) {
+  #moved(from: string, to: string) {
     for (const d of this.docs) {
       if (samePath(d.path, from)) {
         void call('drop_draft', { id: d.draftId })
@@ -322,10 +431,8 @@ class App {
       }
     }
     this.recents = this.recents.map((p) => (samePath(p, from) ? to : p))
-    if (note && this.library && this.stars.has(note.rel)) {
-      const rel = to.slice(this.library.root.length + 1).replaceAll('\\', '/')
-      this.stars = new Set([...this.stars].map((r) => (r === note.rel ? rel : r)))
-    }
+    this.stars = new Set([...this.stars].map((p) => (p === pathKey(from) ? pathKey(to) : p)))
+    if (this.loose.has(pathKey(from))) void this.#peek([to])
     this.persist()
   }
 
@@ -338,13 +445,13 @@ class App {
       })
   }
 
-  async move(path: string, folder: string) {
+  async move(path: string, root: string, folder: string) {
     const note = this.noteOf(path)
-    if (note && parent(note.rel) === folder) return
+    if (note && samePath(note.root, root) && parent(note.rel) === folder) return
     await this.try(async () => {
       await this.flush()
-      this.#moved(path, await call('move_note', { path, folder }), note)
-      this.say(`已移到「${folder ? base(folder) : this.library!.name}」`)
+      this.#moved(path, await call('move_note', { path, root, folder }))
+      this.say(`已移到「${folder ? base(folder) : this.rootOf(root)?.name}」`)
     })
   }
 
@@ -366,35 +473,36 @@ class App {
     })
   }
 
-  async newFolder(parentRel = '') {
+  async newFolder(root = this.library?.root ?? this.roots[0]?.root, parentRel = '') {
+    if (!root) return
     const name = await this.prompt({ title: '新建文件夹', placeholder: '文件夹名称', input: '', ok: '创建' })
     if (name)
       await this.try(async () => {
-        const rel = await call('create_folder', { parent: parentRel, name })
-        if (parentRel && !this.open.includes(parentRel)) this.open.push(parentRel)
-        this.select({ kind: 'folder', value: rel })
+        const rel = await call('create_folder', { root, parent: parentRel, name })
+        this.fresh = new Set([...this.fresh, this.keyOf(root, rel)])
+        const key = this.keyOf(root, parentRel)
+        if (!this.open.includes(key)) this.open.push(key)
+        this.view = { kind: 'folder', root, value: rel }
       })
   }
 
-  async renameFolder(rel: string) {
+  async renameFolder(root: string, rel: string) {
     const name = await this.prompt({ title: '重命名文件夹', input: base(rel), ok: '重命名' })
     if (!name || name === base(rel)) return
     await this.try(async () => {
       await this.flush()
-      const inside = this.notes.filter((n) => n.rel.startsWith(rel + '/'))
-      const to = await call('rename_folder', { folder: rel, name })
-      const sep = this.library!.root.includes('\\') ? '\\' : '/'
-      for (const n of inside) {
-        const moved = to + n.rel.slice(rel.length)
-        this.#moved(n.path, this.library!.root + sep + moved.replaceAll('/', sep), n)
-      }
-      if (this.view.kind === 'folder' && this.view.value.startsWith(rel))
-        this.view = { kind: 'folder', value: to + this.view.value.slice(rel.length) }
+      const inside = this.rootOf(root)?.notes.filter((n) => n.rel.startsWith(rel + '/')) ?? []
+      const to = await call('rename_folder', { root, folder: rel, name })
+      for (const n of inside) this.#moved(n.path, this.join(root, to + n.rel.slice(rel.length)))
+      const under = (r: string) => r === rel || r.startsWith(rel + '/')
+      this.open = this.open.map((k) => (k.startsWith(this.keyOf(root)) && under(k.slice(this.keyOf(root).length)) ? this.keyOf(root, to + k.slice(this.keyOf(root, rel).length)) : k))
+      const v = this.view
+      if (v.kind === 'folder' && samePath(v.root, root) && under(v.value)) this.view = { kind: 'folder', root, value: to + v.value.slice(rel.length) }
     })
   }
 
-  async removeFolder(rel: string) {
-    const n = this.notes.filter((x) => x.rel.startsWith(rel + '/')).length
+  async removeFolder(root: string, rel: string) {
+    const n = this.rootOf(root)?.notes.filter((x) => x.rel.startsWith(rel + '/')).length
     const ok = await this.confirm({
       title: `删除「${base(rel)}」？`,
       body: n ? `其中的 ${n} 篇笔记会一起移到系统回收站。` : '文件夹会移到系统回收站。',
@@ -403,8 +511,9 @@ class App {
     if (!ok) return
     await this.try(async () => {
       await this.flush()
-      for (const d of [...this.docs]) if (d.path && this.noteOf(d.path)?.rel.startsWith(rel + '/')) this.#drop(d)
-      await call('delete_folder', { folder: rel })
+      const dir = pathKey(this.join(root, rel)) + (root.includes('\\') ? '\\' : '/')
+      for (const d of [...this.docs]) if (d.path && pathKey(d.path).startsWith(dir)) this.#drop(d)
+      await call('delete_folder', { root, folder: rel })
     })
   }
 
@@ -414,7 +523,9 @@ class App {
     const doc = new Doc()
     doc.format = format
     doc.readonly = readonly
-    doc.state = this.setup.state(text, this.options, readonly)
+    // 光标从正文开始，不落在文首的属性里。编辑器内部把换行都算作一个字符
+    const at = frontMatter(text)?.length ?? 0
+    doc.state = this.setup.state(text, this.options, readonly, at < text.length ? text.slice(0, at).replace(/\r\n/g, '\n').length : 0)
     doc.saved = doc.state.doc
     return doc
   }
@@ -435,7 +546,12 @@ class App {
     if (this.active && this.active !== doc) this.#leave(this.active)
     this.active = doc
     this.cursorLine = 1
-    if (doc?.path) this.recents = [doc.path, ...this.recents.filter((p) => !samePath(p, doc.path))].slice(0, 40)
+    if (doc) this.pane = 'doc'
+    else if (this.zen) void this.setZen(false)
+    if (doc?.path) {
+      this.recents = [doc.path, ...this.recents.filter((p) => !samePath(p, doc.path))].slice(0, 40)
+      if (this.ready && !this.noteOf(doc.path)) void this.#peek([doc.path])
+    }
     void frame.title(doc ? `${doc.name} — MarkdownXF` : 'MarkdownXF')
     this.persist()
   }
@@ -470,7 +586,7 @@ class App {
   async openAll(paths: string[]) {
     for (const p of paths) await this.openPath(p, { tab: true })
     // 从资源管理器打开库外的单篇文稿时，只留正文
-    if (paths.length && !this.library) this.sidebar = this.list = false
+    if (paths.length && !this.roots.length) this.sidebar = false
   }
 
   async openFiles() {
@@ -605,6 +721,7 @@ class App {
     doc.dirty = !doc.state.doc.eq(text)
     doc.banner = null
     if (!doc.dirty) void call('drop_draft', { id: doc.draftId })
+    if (!this.noteOf(f.path)) void this.#peek([f.path])
   }
 
   async #nameFromTitle(doc: Doc) {
@@ -691,6 +808,24 @@ class App {
     if (this.autosaves(doc)) void this.save(doc)
   }
 
+  exportAs(format: 'pdf' | 'html') {
+    if (!this.active) return
+    this.settings.export.format = format
+    this.sheet = 'export'
+  }
+
+  // ---- 专注 ----
+
+  /** 专注和全屏总是同进同退，从哪里退出都能回到原来的样子 */
+  async setZen(on: boolean) {
+    if (this.zen === on || (on && !this.active)) return
+    this.zen = on
+    this.menu = null
+    await frame.fullscreen(on).catch(() => {})
+    this.editor?.requestMeasure()
+    if (this.mode !== 'read') this.editor?.focus()
+  }
+
   // ---- 图片 ----
 
   async insertFiles(files: File[]) {
@@ -771,10 +906,11 @@ class App {
   }
   async confirm(a: Omit<Ask, 'done' | 'input'>) { return (await this.question(a)) === '' }
 
-  /** 正文第一段文字，用于导出时的标题 */
+  /** 导出时的标题：文首属性里的 title，其次一级标题，最后是文件名 */
   titleOf(doc: Doc) {
     const fm = frontMatter(doc.text)
-    return /^#\s+(.+)$/m.exec(fm ? doc.text.slice(fm.length) : doc.text)?.[1]?.trim() || doc.name
+    const named = fm && /^title:[ \t]*(.+)$/im.exec(fm.raw)?.[1]?.trim().replace(/^["']|["']$/g, '')
+    return named || /^#\s+(.+)$/m.exec(fm ? doc.text.slice(fm.length) : doc.text)?.[1]?.trim() || doc.name
   }
 }
 

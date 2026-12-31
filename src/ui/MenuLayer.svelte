@@ -53,7 +53,7 @@
   {/each}
 {/snippet}
 
-<div class="layer no-print" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && close()} oncontextmenu={(e) => { e.preventDefault(); close() }}>
+<div class="layer" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && close()} oncontextmenu={(e) => { e.preventDefault(); close() }}>
   <div class="menu glass" class:right={menu.anchor} role="menu" tabindex="-1" bind:this={box} style:left="{pos.x}px" style:top="{pos.y}px" onkeydown={key}>{@render body(menu.items, false)}</div>
   {#if sub}<div class="menu glass nested" role="menu" tabindex="-1" style:left="{sub.x}px" style:top="{sub.y}px">{@render body(sub.item.items!, true)}</div>{/if}
 </div>

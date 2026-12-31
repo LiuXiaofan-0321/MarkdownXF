@@ -1,0 +1,67 @@
+// 在模拟器里的真实应用中运行，由 tests/ios.sh 注入。每个「截图」行之后留出时间给外面拍照。
+void (async () => {
+  const say = (s) => (window.probe ??= []).push(s)
+  const wait = (t) => new Promise((r) => setTimeout(r, t))
+  const $ = (css, text = '') => [...document.querySelectorAll(css)].find((e) => e.textContent.includes(text))
+  const until = async (run, what) => {
+    for (let i = 0; i < 100; i++) {
+      const v = await run()
+      if (v) return v
+      await wait(100)
+    }
+    throw Error(`等不到：${what}`)
+  }
+  const tap = async (css, text = '') => (await until(() => $(css, text), `${css} ${text}`)).click()
+  const shot = async (name) => { await wait(700); say(`截图 ${name}`); await wait(2500) }
+  const theme = '@THEME@'
+  try {
+    addEventListener('error', (e) => say(`脚本错误 ${e.message}`))
+    if (theme === 'github') {
+      await until(() => $('.welcome h1'), '欢迎页')
+      await shot('欢迎')
+      await tap('.big')
+      await until(() => $('.note', '全语法样张'), '列出「文件」里的文稿')
+      await shot('列表')
+      await tap('[aria-label="返回文件夹"]')
+      await until(() => $('[data-folder="docs"]'), '文件夹')
+      await shot('文件夹')
+      await tap('.row', '全部笔记')
+      await tap('.note', '架构')
+      await until(() => $('.cm-h1', '架构'), '打开文稿')
+      const editor = $('.cm-content')
+      editor.focus()
+      getSelection().selectAllChildren(editor)
+      getSelection().collapseToEnd()
+      document.execCommand('insertText', false, '手机上写的一行')
+      await until(() => $('.cm-content', '手机上写的一行'), '输入')
+      await shot('编辑')
+      editor.blur()
+      await tap('[aria-label="更多"]')
+      await tap('.menu button', '专注模式')
+      await until(() => $('.zen-bar') && !$('.bar'), '进入专注')
+      await shot('专注')
+      await tap('.zen-bar .exit')
+      await until(() => !$('.zen-bar') && $('.bar'), '退出专注')
+      say('通过 列表、文件夹、编辑、专注')
+      await tap('[aria-label="返回笔记列表"]')
+      await tap('.note', '全语法样张')
+    }
+    await until(() => $('.cm-content', '文字样式'), '打开样张')
+    await tap('[aria-label="分享与导出"]')
+    await tap('.menu button', '导出 PDF')
+    await until(() => $('.leaf.shown'), '预览')
+    await tap(`[data-theme-id="${theme === 'long' ? 'apple' : theme}"]`)
+    if (theme === 'long') await tap('.choice button', '长页')
+    await wait(800)
+    if (theme === 'github') await shot('导出')
+    const from = performance.now()
+    await tap('footer .big')
+    await until(() => !$('.sheet') || $('.sheet .error, .toast'), '导出结束')
+    say(`通过 导出 ${theme} ${Math.round(performance.now() - from)} ms`)
+    if (theme === 'github') await shot('分享')
+  } catch (e) {
+    say(`失败 ${e.message}；界面：${document.body.innerText.replace(/\s+/g, ' ').slice(0, 400)}`)
+    await shot('失败')
+  }
+  say('结束')
+})()

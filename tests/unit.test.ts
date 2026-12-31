@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { compare } from '../src/lib/diff'
-import { frontMatter, outline, plain } from '../src/lib/markdown'
+import { frontMatter, outline, plain, safeStyle, slug } from '../src/lib/markdown'
 import { countWords, minimalChange, period, when } from '../src/lib/util'
 
 test('字数按中文字和西文词计算', () => {
@@ -33,4 +33,18 @@ test('按行比较可以还原两侧', () => {
   const rows = compare(a, b)
   expect(rows.filter((r) => r.kind !== 'add').map((r) => r.text).join('\n')).toBe(a)
   expect(rows.filter((r) => r.kind !== 'del').map((r) => r.text).join('\n')).toBe(b)
+})
+
+test('行内样式只留排版用的，不能引用外部资源或盖住别处', () => {
+  expect(safeStyle('color: red; text-align:center')).toBe('color:red;text-align:center')
+  expect(safeStyle('position:fixed;inset:0;z-index:9;color:#d1242f')).toBe('color:#d1242f')
+  expect(safeStyle('background:url(https://evil.example/a.png)')).toBe('')
+  expect(safeStyle('background:image-set("https://evil.example/a.png" 1x);width:50%')).toBe('width:50%')
+  expect(safeStyle('margin-left:-9999px; margin-top: 4px')).toBe('margin-top:4px')
+  expect(safeStyle('color:var(--x);font-family:\\75rl(x)')).toBe('')
+})
+
+test('标题锚点与 GitHub 一致', () => {
+  expect(slug('Hello, World! 你好')).toBe('hello-world-你好')
+  expect(slug('  1.2 `code` & more ')).toBe('12-code--more')
 })

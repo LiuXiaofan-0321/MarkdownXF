@@ -2,11 +2,12 @@
   import Cloud from '@lucide/svelte/icons/cloud'
   import FileText from '@lucide/svelte/icons/file-text'
   import Sparkles from '@lucide/svelte/icons/wand-sparkles'
+  import { mobile } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import Logo from './Logo.svelte'
   const points = [
     { icon: Sparkles, title: '边写边排版', text: '标题、清单、表格和公式直接呈现成品，标记只在需要时出现。' },
-    { icon: FileText, title: '就是普通文件', text: '每篇笔记都是电脑上的 .md 文件，随时可以用别的软件打开。' },
+    { icon: FileText, title: '就是普通文件', text: '每篇笔记都是普通的 .md 文件。打开任意文件夹，里面的 Markdown 都会列出来。' },
     { icon: Cloud, title: '在自己的仓库里同步', text: '可选连接 GitHub 私有仓库。两端改到同一处，两份都留。' },
   ]
 </script>
@@ -22,8 +23,8 @@
       {/each}
     </ul>
     <button class="btn primary big" onclick={() => void app.defaultLibrary()}>开始使用</button>
-    <small>笔记会存到「文档」里的 MarkdownXF 文件夹</small>
-    <div class="other"><button class="btn plain" onclick={() => void app.chooseLibrary()}>选择已有文件夹</button><button class="btn plain" onclick={() => void app.openFiles()}>只打开一个文件</button></div>
+    <small>{mobile ? '笔记会存到「文件」App 里的 MarkdownXF' : '笔记会存到「文档」里的 MarkdownXF 文件夹'}</small>
+    <div class="other"><button class="btn plain" onclick={() => void app.openFolder()}>打开文件夹</button><button class="btn plain" onclick={() => void app.openFiles()}>只打开一个文件</button></div>
   </div>
 </div>
 

@@ -32,7 +32,13 @@ export async function math(el: HTMLElement, source: string, display: boolean) {
 
 let mermaid: Promise<typeof import('mermaid').default> | undefined
 let count = 0
-export async function diagram(el: HTMLElement, source: string, dark = document.documentElement.dataset.theme === 'dark') {
+/** 图表配色跟随所在页面，导出时跟随所选风格 */
+export interface Palette { dark?: boolean; bg: string; soft: string; fg: string; line: string; accent: string }
+const SCREEN: Record<'light' | 'dark', Palette> = {
+  light: { bg: '#ffffff', soft: '#f5f5f7', fg: '#1d1d1f', line: '#c9c9cf', accent: '#007aff' },
+  dark: { dark: true, bg: '#3a3a3e', soft: '#28282b', fg: '#f2f2f5', line: '#5c5c63', accent: '#0a84ff' },
+}
+export async function diagram(el: HTMLElement, source: string, p: Palette = SCREEN[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light']) {
   mermaid ??= import('mermaid').then((m) => m.default)
   const m = await mermaid
   m.initialize({
@@ -40,9 +46,11 @@ export async function diagram(el: HTMLElement, source: string, dark = document.d
     securityLevel: 'strict',
     theme: 'base',
     fontFamily: getComputedStyle(document.body).fontFamily,
-    themeVariables: dark
-      ? { darkMode: true, background: '#28282b', primaryColor: '#3a3a3e', primaryTextColor: '#f2f2f5', primaryBorderColor: '#5c5c63', lineColor: '#8e8e93', secondaryColor: '#2f3b4d', tertiaryColor: '#2c2c2e', fontSize: '14px' }
-      : { background: '#f5f5f7', primaryColor: '#ffffff', primaryTextColor: '#1d1d1f', primaryBorderColor: '#c9c9cf', lineColor: '#8e8e93', secondaryColor: '#e5f0ff', tertiaryColor: '#ffffff', fontSize: '14px' },
+    themeVariables: {
+      darkMode: !!p.dark, background: p.soft, primaryColor: p.bg, primaryTextColor: p.fg, primaryBorderColor: p.line, lineColor: '#8e8e93',
+      secondaryColor: mix(p.accent, p.bg, 0.16), tertiaryColor: p.soft, textColor: p.fg, titleColor: p.fg, noteBkgColor: mix(p.accent, p.bg, 0.14), noteTextColor: p.fg,
+      noteBorderColor: p.line, edgeLabelBackground: p.soft, clusterBkg: p.soft, clusterBorder: p.line, actorBkg: p.bg, actorBorder: p.line, actorTextColor: p.fg, fontSize: '14px',
+    },
   })
   try {
     const { svg } = await m.render(`diagram-${++count}`, source)
@@ -55,18 +63,25 @@ export async function diagram(el: HTMLElement, source: string, dark = document.d
   }
 }
 
+const mix = (a: string, b: string, t: number) =>
+  '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, '0')).join('')
+
 const images = new Map<string, Promise<string>>()
 const MIME: Record<string, string> = { svg: 'image/svg+xml', jpg: 'image/jpeg' }
 
-/** 本地图片读成 blob 地址并缓存 */
-export function localImage(doc: string, src: string): Promise<string> {
+export function imagePath(src: string) {
   let path = src
   try {
     path = decodeURIComponent(src)
   } catch {
     /* 文件名本身含 % 时按原样读取 */
   }
-  path = path.replace(/[?#].*$/, '')
+  return path.replace(/[?#].*$/, '')
+}
+
+/** 本地图片读成 blob 地址并缓存 */
+export function localImage(doc: string, src: string): Promise<string> {
+  const path = imagePath(src)
   const key = `${doc.replace(/[^\\/]*$/, '')}|${path}`
   let url = images.get(key)
   if (!url) {

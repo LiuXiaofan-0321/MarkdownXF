@@ -15,6 +15,7 @@ const BROWSERS = [
 const LAKE = '/Users/me/我的笔记/旅行手记/湖畔的清晨.md'
 const CAMP = '/Users/me/我的笔记/旅行手记/周末露营.md'
 const LECTURE = '/Users/me/下载/课程讲义.md'
+const PROJECT = '/Users/me/项目/极光天气'
 let browser, server, url
 
 before(async () => {
@@ -176,11 +177,11 @@ test('单独打开的文件不会自动保存，关闭前询问并留有草稿',
 test('重命名、拖到文件夹和删除', async () => {
   const page = await open()
   await page.locator('.note', { hasText: '周末露营' }).click()
-  await page.locator('.name button').click()
+  await page.locator('.name .title').click()
   await page.locator('.ask input').fill('露营计划')
   await page.keyboard.press('Enter')
   await until(async () => await text(page, CAMP.replace('周末露营', '露营计划')), '重命名')
-  await page.locator('.name button', { hasText: '露营计划' }).waitFor()
+  await page.locator('.name .title', { hasText: '露营计划' }).waitFor()
   const note = await page.locator('.note', { hasText: '周末露营' }).boundingBox()
   const folder = await page.locator('[data-folder="读书"]').boundingBox()
   await page.mouse.move(note.x + 40, note.y + 20)
@@ -212,19 +213,247 @@ test('版本历史能比较并恢复旧内容，恢复后可以撤销', async ()
   await done(page)
 })
 
-test('深色主题下打印仍是浅色，图表也一样', async () => {
+test('隐藏侧栏时两栏一起收起，列表也能单独收起', async () => {
+  const page = await open()
+  const seen = async (side, list) => {
+    await until(async () => (await page.locator('.side').count()) === side && (await page.locator('.list').count()) === list, `应为侧栏 ${side}、列表 ${list}`)
+  }
+  await seen(1, 1)
+  await page.getByLabel('隐藏侧栏').click()
+  await seen(0, 0)
+  await page.getByLabel('显示侧栏').click()
+  await seen(1, 1)
+  await page.getByLabel('收起笔记列表').click()
+  await seen(1, 0)
+  await page.keyboard.press('Control+\\')
+  await seen(0, 0)
+  await page.keyboard.press('Control+\\')
+  await seen(1, 0) // 单独收起过的列表保持收起
+  await page.getByLabel('显示笔记列表').click()
+  await seen(1, 1)
+  await done(page)
+})
+
+test('打开文件夹：侧栏列出全部 Markdown，新建、移动和移除都对应磁盘', async () => {
+  const page = await open()
+  await page.locator('.row.open', { hasText: '打开文件夹' }).click()
+  const root = page.locator('.root', { hasText: '极光天气' })
+  await root.locator('.file', { hasText: 'README' }).waitFor()
+  await page.locator('.list h2', { hasText: '极光天气' }).waitFor()
+  assert.equal(await page.locator('.note').count(), 5)
+  assert.equal(await root.locator('.row', { hasText: 'src' }).count(), 0, '没有 Markdown 的目录不列出来')
+  await root.locator('[data-folder="docs"]').click()
+  await root.locator('[data-folder="docs/接口"]').click()
+  await root.locator('.file', { hasText: '预报接口' }).click()
+  await page.locator('.cm-h1', { hasText: '预报接口' }).waitFor()
+  await page.locator('.file.current', { hasText: '预报接口' }).waitFor()
+
+  await page.keyboard.press('Control+n')
+  await until(() => page.evaluate((r) => [...window.demo.files.keys()].some((p) => p.startsWith(`${r}/docs/接口/未命名笔记`)), PROJECT), '新建到当前文件夹')
+  await page.locator('.file.current', { hasText: '未命名笔记' }).waitFor()
+  await page.waitForTimeout(250) // 等展开动画停下再取位置
+  const from = await root.locator('.file', { hasText: '预报接口' }).boundingBox()
+  const to = await root.locator('.head').boundingBox()
+  await page.mouse.move(from.x + 60, from.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 80, to.y + 12, { steps: 6 })
+  await page.mouse.up()
+  await until(async () => await text(page, `${PROJECT}/预报接口.md`), '拖到顶层')
+
+  await root.locator('.head .row').click({ button: 'right' })
+  await page.locator('.menu button', { hasText: '从侧栏移除' }).click()
+  await root.waitFor({ state: 'detached' })
+  assert.ok(await text(page, `${PROJECT}/README.md`), '文件还在')
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('极光')
+  await page.waitForTimeout(200)
+  assert.equal(await page.locator('.results button', { hasText: 'README' }).count(), 0, '移除后不再搜索')
+  await done(page)
+})
+
+test('直接打开的文件会出现在最近打开里', async () => {
+  const page = await open(`?open=${encodeURIComponent(LECTURE)}`)
+  await page.locator('.side .row', { hasText: '最近打开' }).click()
+  const row = page.locator('.note', { hasText: '第一讲' })
+  await row.waitFor()
+  assert.match(await row.locator('.where').textContent(), /下载/)
+  await page.keyboard.press('Control+w')
+  await row.waitFor()
+  await row.click()
+  await page.locator('.cm-h1', { hasText: '第一讲' }).waitFor()
+  await row.click({ button: 'right' })
+  assert.equal(await page.locator('.menu button', { hasText: '删除' }).count(), 0, '库外的文件不提供删除')
+  await page.locator('.menu button', { hasText: '从最近打开中移除' }).click()
+  await row.waitFor({ state: 'detached' })
+  await done(page)
+})
+
+test('只剩一篇时也能关闭', async () => {
+  const page = await open()
+  await page.getByLabel('关闭文稿').click()
+  await page.locator('.empty h2', { hasText: '没有打开的文稿' }).waitFor()
+  await page.locator('.note', { hasText: '周末露营' }).click()
+  await page.getByLabel('更多').last().click()
+  await page.locator('.menu button', { hasText: '关闭文稿' }).click()
+  await page.locator('.empty h2').waitFor()
+  await page.locator('.note', { hasText: '周末露营' }).click()
+  await page.keyboard.press('Control+w')
+  await page.locator('.empty h2').waitFor()
+  await done(page)
+})
+
+test('专注模式只留正文，四种方式都能退出并恢复原样', async () => {
+  const page = await open(`?open=${encodeURIComponent(LECTURE)}`)
+  await page.locator('.note', { hasText: '周末露营' }).click({ button: 'middle' })
+  await page.locator('.tabs').waitFor()
+  const normal = async () => {
+    await page.locator('.zen-bar').waitFor({ state: 'detached' })
+    for (const s of ['.side', '.list', '.bar', '.tabs', 'footer']) assert.ok(await page.locator(s).first().isVisible(), `${s} 应恢复`)
+  }
+  const enter = async (how) => {
+    await how()
+    await page.locator('.zen-bar').waitFor()
+    for (const s of ['.side', '.list', '.bar', '.tabs', '.controls']) assert.equal(await page.locator(s).count(), 0, `${s} 应隐藏`)
+  }
+  const key = () => page.keyboard.press('F11')
+  await enter(key)
+  await key()
+  await normal()
+  await enter(async () => {
+    await page.getByLabel('更多').last().click()
+    await page.locator('.menu button', { hasText: '专注模式' }).click()
+  })
+  await page.mouse.move(300, 300)
+  await page.mouse.move(420, 360)
+  await page.getByRole('button', { name: '退出专注' }).click()
+  await normal()
+  await enter(key)
+  await page.keyboard.press('Control+f')
+  await page.locator('.find input').first().waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.zen-bar').count(), 1, '先收起查找条')
+  await page.keyboard.press('Escape')
+  await normal()
+  await enter(key)
+  await page.keyboard.press('Control+w')
+  await page.keyboard.press('Control+w')
+  await page.locator('.empty h2').waitFor()
+  assert.equal(await page.locator('.zen-bar').count(), 0, '没有文稿时自动退出')
+  await done(page)
+})
+
+test('光标默认常亮，可以在设置里改成闪烁', async () => {
+  const page = await open()
+  await page.locator('.cm-line', { hasText: '五点半' }).click()
+  const blink = () => page.locator('.cm-cursorLayer').evaluate((e) => getComputedStyle(e).animationDuration)
+  assert.equal(await blink(), '0s')
+  await page.keyboard.press('Control+,')
+  await page.locator('.sheet nav button', { hasText: '编辑' }).click()
+  await page.getByRole('switch', { name: '光标闪烁' }).click()
+  await until(async () => (await blink()) === '1.2s', '打开闪烁')
+  await done(page)
+})
+
+test('导出 PDF：九种风格、纸张、目录和全部语法', async () => {
   const page = await open('?theme=dark')
-  await page.locator('.note', { hasText: '公式、图表' }).click()
-  await page.evaluate(() => (window.print = () => (window.printed = true)))
-  await page.click('[aria-label="分享与导出"]')
-  await page.locator('.menu button', { hasText: '打印' }).click()
-  await page.waitForFunction(() => window.printed)
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
-  const fill = await page.locator('#print .diagram .node rect').first().evaluate((e) => getComputedStyle(e).fill)
-  assert.equal(fill, 'rgb(255, 255, 255)')
-  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
-  assert.equal(await page.locator('#print').count(), 0)
+  const sample = `---
+title: 样张
+author: 小帆
+date: 2026-12-31
+---
+
+## 文字
+
+==高亮== ++下划线++ H~2~O x^2^ :rocket: <span style="color:red;position:fixed">红字</span> [跳转](#表格)
+
+术语
+: 解释
+
+## 表格
+
+| 左 | 右 |
+| :-- | --: |
+| 甲 | 12.00 |
+
+> [!TIP] 小标题
+> 提示
+
+::: warning
+注意
+:::
+
+\`\`\`js
+const a = 1
+\`\`\`
+
+$$\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}$$
+
+\`\`\`mermaid
+flowchart LR
+  A --> B
+\`\`\`
+
+![湖面](./assets/morning.jpg)
+
+![没有](./nothing.png)
+
+<details><summary>更多</summary>内容</details>
+
+\\newpage
+
+最后[^1]
+
+[^1]: 脚注
+`
+  await page.evaluate(([p, t]) => window.demo.edit(p, t), [LAKE, sample])
+  await page.keyboard.press('Control+p')
+  await page.frameLocator('.leaf iframe').locator('h1', { hasText: '样张' }).waitFor()
+  assert.equal(await page.locator('[data-theme-id]').count(), 9)
+  await page.getByRole('switch', { name: '目录' }).click()
+  const save = async () => {
+    await page.evaluate(() => (window.exported = null))
+    await page.locator('footer .big').click()
+    await page.waitForFunction(() => window.exported)
+    await page.locator('.sheet').waitFor({ state: 'detached' })
+    return page.evaluate(() => window.exported)
+  }
+  const { html, paper, name } = await save()
+  assert.equal(name, '样张')
+  assert.deepEqual([paper.width, paper.height, paper.margin], [210, 297, [19, 18, 20, 18]])
+  for (const [want, why] of [
+    [/<mark>高亮<\/mark>/, '高亮'], [/<ins>下划线<\/ins>/, '下划线'], [/<sub>2<\/sub>/, '下标'], [/<sup>2<\/sup>/, '上标'], [/🚀/u, '表情'],
+    [/style="color:red"/, '保留颜色并去掉定位'], [/<dt>术语<\/dt>/, '定义列表'], [/text-align:right/, '表格对齐'], [/class="alert tip" data-label="小标题"/, '提示框标题'],
+    [/class="alert warning"/, '容器'], [/tok-keyword/, '代码高亮'], [/delimsizing/, '公式'], [/KaTeX_Size3;[^}]*src:url\(data:font\/woff2/, '公式字体齐全'], [/<svg/, '图表'],
+    [/src="data:image\/jpeg;base64/, '图片内嵌'], [/图片：没有/, '缺图有说明'], [/<details open/, '折叠内容展开'], [/class="page-break"/, '分页'], [/class="footnotes"/, '脚注'],
+    [/<nav class="toc"><a href="#/, '目录'], [/class="by">小帆　·　2026-12-31/, '题头'], [/id="表格"/, '标题锚点'], [/counter\(page\)/, '页码'],
+  ]) assert.match(html, want, why)
+  assert.doesNotMatch(html, /<script|data-line|position:fixed|footnote-backref|blob:/)
+
+  // 真正转成 PDF：每套风格都要能排出内容，长页只有一张
+  // 用单独的窗口，否则主页面会退到后台，被浏览器限速
+  const other = await browser.newContext()
+  const pdf = await other.newPage()
+  const cdp = await other.newCDPSession(pdf)
+  const print = async ({ html }) => {
+    await pdf.setContent(html)
+    const r = await cdp.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, generateDocumentOutline: true })
+    const raw = Buffer.from(r.data, 'base64').toString('latin1')
+    return { size: raw.length, pages: (raw.match(/\/Type \/Page\b/g) ?? []).length, outline: raw.includes('/Outlines') }
+  }
+  for (const id of ['github', 'github-dark', 'apple', 'paper', 'magazine', 'newsprint', 'report', 'orange', 'night']) {
+    await page.keyboard.press('Control+p')
+    await page.locator(`[data-theme-id="${id}"]`).click()
+    await page.frameLocator('.leaf iframe').locator(`html.theme-${id}`).waitFor()
+    const r = await print(await save())
+    assert.ok(r.size > 20_000 && r.pages >= 2 && r.outline, `${id} ${JSON.stringify(r)}`)
+  }
+  await page.keyboard.press('Control+p')
+  await page.locator('.choice button', { hasText: '长页' }).click()
+  await page.waitForTimeout(150)
+  const long = await save()
+  assert.ok(long.paper.height > 200, `长页高度 ${long.paper.height}`)
+  assert.equal((await print(long)).pages, 1, '长页只有一张')
+  await other.close()
   await done(page)
 })
 
@@ -270,9 +499,12 @@ test('公式、图表、代码高亮与导出', async () => {
   assert.equal(await page.locator('.reader .alert.tip').count(), 1)
   await page.getByLabel('分享与导出').click()
   await page.locator('.menu button', { hasText: '导出 HTML' }).click()
+  await page.locator('.leaf.shown').waitFor()
+  await page.locator('footer .big').click()
   await until(() => page.evaluate(() => !!window.exported), '导出')
-  const html = await page.evaluate(() => window.exported)
-  assert.match(html, /<math/)
+  const { html, paper } = await page.evaluate(() => window.exported)
+  assert.equal(paper, null)
+  assert.match(html, /class="katex"/)
   assert.match(html, /<svg/)
   assert.doesNotMatch(html, /data-line|<script/)
   await done(page)
@@ -282,6 +514,11 @@ test('窄窗口、首次使用和十万字长文', async () => {
   const small = await open('', { width: 480, height: 760 })
   await small.locator('.list .note', { hasText: '湖畔' }).click()
   await small.locator('.cm-content').waitFor()
+  assert.equal(await small.locator('.list').count(), 0, '一次只看一栏')
+  await small.getByLabel('返回笔记列表').click()
+  await small.getByLabel('返回文件夹').click()
+  await small.locator('.side .row', { hasText: '星标' }).click()
+  await small.locator('.list h2', { hasText: '星标' }).waitFor()
   assert.ok(await small.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await done(small)
 

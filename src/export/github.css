@@ -1,0 +1,25 @@
+:root {
+  --sans: -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+  --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --soft: #f6f8fa; --accent: #0969da; --radius: 6px; --lh: 1.6; --fs: 14.4px; --chip: #818b981f; --mark: #fff8c5;
+  --k: #cf222e; --s: #0a3069; --n: #0550ae; --c: #59636e; --f: #0550ae; --t: #953800;
+}
+h1, h2, h3, h4, h5, h6 { margin: 1.6em 0 1em; font-weight: 600; line-height: 1.25; }
+h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+h3 { font-size: 1.25em; } h4 { font-size: 1em; } h5 { font-size: 0.875em; } h6 { font-size: 0.85em; }
+strong, b { font-weight: 600; }
+blockquote { padding: 0 1em; border-left: 0.25em solid var(--line); }
+code { padding: 0.2em 0.4em; border-radius: 6px; font-size: 0.85em; }
+pre { padding: 1.1em; font-size: 0.85em; line-height: 1.45; }
+kbd { padding: 0.28em 0.45em; border-color: color-mix(in srgb, var(--line) 80%, transparent); border-bottom-width: 1px; box-shadow: inset 0 -1px 0 var(--line); background: var(--soft); font-size: 0.76em; line-height: 1; }
+table { width: max-content; max-width: 100%; font-size: 1em; }
+th, td { padding: 6px 13px; }
+tbody tr:nth-child(2n) { background: var(--soft); }
+hr { height: 0.25em; margin: 1.7em 0; background: var(--line); }
+img { border-radius: 0; }
+input.check { border-radius: 2.5px; }
+.alert { padding: 0.4em 1em; border-left: 0.25em solid var(--tone); border-radius: 0; background: none; }
+.alert::before { margin-bottom: 0.6em; font-size: 1em; font-weight: 500; }
+.alert.note[data-label='备注']::before { content: 'ⓘ  Note'; } .alert.tip[data-label='提示']::before { content: '✦  Tip'; }
+.alert.important[data-label='重要']::before { content: '✱  Important'; } .alert.warning[data-label='注意']::before { content: '⚠︎  Warning'; }
+.alert.caution[data-label='警告']::before { content: '⊘  Caution'; }
+.alert.tip { --tone: #1a7f37; } .alert.important { --tone: #8250df; } .alert.warning { --tone: #9a6700; } .alert.caution { --tone: #d1242f; }

@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { toggleTask } from '../editor/live'
   import { app, type Doc } from '../lib/app.svelte'
-  import { frontMatter, render } from '../lib/markdown'
+  import { frontMatter, render, slug } from '../lib/markdown'
   import { diagram, highlight, loadImage, math } from '../lib/rich'
 
   let box: HTMLElement
@@ -148,8 +148,7 @@
       const href = a.getAttribute('href') ?? ''
       if (href.startsWith('#')) {
         const id = decodeURIComponent(href.slice(1))
-        const slug = (s: string) => s.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
-        const target = document.getElementById(id) ?? [...article.querySelectorAll('h1,h2,h3,h4,h5,h6')].find((h) => slug(h.textContent ?? '') === id.toLowerCase())
+        const target = article.querySelector(`[id="${CSS.escape(id)}"]`) ?? [...article.querySelectorAll('h1,h2,h3,h4,h5,h6')].find((h) => slug(h.textContent ?? '') === id.toLowerCase())
         target?.scrollIntoView({ behavior: 'smooth' })
       } else void app.openLink(href)
     } else if (el instanceof HTMLInputElement && el.classList.contains('check')) {
@@ -181,5 +180,4 @@
     color: var(--text-2); font: 12px var(--font-ui); opacity: 0; transition: opacity 0.15s;
   }
   .reader :global(pre:hover .copy), .reader :global(.copy:focus-visible) { opacity: 1; }
-  @media print { .reader { height: auto; overflow: visible; padding: 0; } .reader :global(.copy) { display: none; } }
 </style>

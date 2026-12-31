@@ -9,11 +9,12 @@ import {
   Decoration, drawSelection, dropCursor, EditorView, keymap, placeholder, showTooltip, ViewPlugin, type Command, type Tooltip,
 } from '@codemirror/view'
 import { classHighlighter, tags as t } from '@lezer/highlight'
+import { mobile } from '../lib/api'
 import { insertBlock, link, nextCell, setLines, TABLE, wrap } from './commands'
 import { findPanel } from './find'
 import { live, type LiveHost } from './live'
 
-export interface EditorOptions { live: boolean; typewriter: boolean; dim: boolean; spell: boolean }
+export interface EditorOptions { live: boolean; typewriter: boolean; dim: boolean; spell: boolean; blink: boolean }
 
 export interface EditorHost extends LiveHost {
   changed: (state: EditorState) => void
@@ -181,10 +182,11 @@ export function createSetup(host: EditorHost) {
     o.typewriter ? [typewriter, EditorView.editorAttributes.of({ class: 'cm-typewriter' })] : [],
     o.dim ? [dimmer, EditorView.editorAttributes.of({ class: 'cm-dim' })] : [],
     EditorView.contentAttributes.of({ spellcheck: String(o.spell) }),
+    // 光标默认常亮。手机上用系统自带的光标和选区手柄
+    mobile ? [] : drawSelection({ cursorBlinkRate: o.blink ? 1200 : 0 }),
   ]
   const fixed: Extension = [
     history(),
-    drawSelection(),
     dropCursor(),
     closeBrackets(),
     autocompletion({ override: [slash], icons: false }),
@@ -230,8 +232,8 @@ export function createSetup(host: EditorHost) {
     slot,
     options,
     readonly: (on: boolean) => lock.reconfigure(EditorState.readOnly.of(on)),
-    state: (doc: string, o: EditorOptions, readonly = false) =>
-      EditorState.create({ doc, extensions: [slot.of(options(o)), lock.of(EditorState.readOnly.of(readonly)), fixed] }),
+    state: (doc: string, o: EditorOptions, readonly = false, anchor = 0) =>
+      EditorState.create({ doc, selection: { anchor }, extensions: [slot.of(options(o)), lock.of(EditorState.readOnly.of(readonly)), fixed] }),
   }
 }
 export type Setup = ReturnType<typeof createSetup>

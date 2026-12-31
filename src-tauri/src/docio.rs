@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 pub const MAX_DOC: u64 = 20 * 1024 * 1024;
-pub const DOC_EXT: [&str; 5] = ["md", "markdown", "mdown", "mkd", "txt"];
+pub const DOC_EXT: [&str; 10] = ["md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "mdx", "qmd", "rmd", "txt"];
+/// 打开项目文件夹时只列 Markdown，避免把 requirements.txt 之类也当成笔记。
+pub const MD_EXT: &[&str] = DOC_EXT.split_at(9).0;
 pub const IMG_EXT: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"];
 
 /// 写回时需要还原的文件格式。

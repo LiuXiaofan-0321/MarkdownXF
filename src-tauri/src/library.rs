@@ -1,5 +1,5 @@
 //! 笔记库：内存索引、搜索和文件整理。索引从磁盘重建，不在笔记目录里留下任何额外文件。
-use crate::docio::{self, has_ext, DOC_EXT};
+use crate::docio::{self, has_ext, DOC_EXT, MD_EXT};
 use crate::error::{fail, Result};
 use rayon::prelude::*;
 use regex::{Regex, RegexBuilder};
@@ -13,6 +13,8 @@ use walkdir::WalkDir;
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
+    /// 所在的顶层文件夹。单独打开的文件没有，留空
+    pub root: PathBuf,
     /// 相对路径，统一用 `/` 分隔
     pub rel: String,
     pub path: PathBuf,
@@ -32,6 +34,8 @@ struct Entry {
 #[derive(Default)]
 pub struct Library {
     pub root: PathBuf,
+    /// 默认笔记库。其余是用户打开的项目文件夹
+    pub main: bool,
     entries: BTreeMap<String, Entry>,
     folders: BTreeSet<String>,
 }
@@ -40,12 +44,16 @@ pub struct Library {
 pub struct Snapshot {
     pub root: PathBuf,
     pub name: String,
+    pub main: bool,
+    /// 打不开时说明原因，侧栏里仍保留它的位置
+    pub missing: Option<String>,
     pub notes: Vec<Note>,
     pub folders: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Delta {
+    pub root: PathBuf,
     pub upsert: Vec<Note>,
     pub remove: Vec<String>,
     pub folders: Vec<String>,
@@ -53,6 +61,7 @@ pub struct Delta {
 
 #[derive(Debug, Serialize)]
 pub struct Hit {
+    pub root: PathBuf,
     pub path: PathBuf,
     pub rel: String,
     pub title: String,
@@ -85,6 +94,29 @@ pub fn rel_of(root: &Path, path: &Path) -> Option<String> {
 /// 用系统自己的分隔符拼接，保证同一个文件只有一种写法。
 pub fn join_rel(root: &Path, rel: &str) -> PathBuf {
     rel.split('/').filter(|s| !s.is_empty()).fold(root.to_owned(), |p, s| p.join(s))
+}
+
+/// 文件夹显示名。盘符根目录没有名字，直接用路径。
+pub fn name_of(root: &Path) -> String {
+    root.file_name().map_or_else(|| root.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned())
+}
+
+fn note_of(root: &Path, rel: String, path: &Path) -> Option<Entry> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > docio::MAX_DOC {
+        return None;
+    }
+    // 编码异常的文件仍列出，打开时再说明原因
+    let text = fs::read(path).ok().and_then(|b| docio::decode(&b).ok()).map_or(String::new(), |d| d.0);
+    let (title, excerpt, image, tags) = describe(&text, path.file_stem()?.to_str()?);
+    let modified = docio::modified_ms(&meta);
+    let note = Note { root: root.to_owned(), rel, path: path.to_owned(), title, excerpt, image, tags, modified };
+    Some(Entry { note, size: meta.len(), text })
+}
+
+/// 读取文件夹之外单篇文稿的标题和摘要，用于「最近打开」。
+pub fn peek(path: &Path) -> Option<Note> {
+    note_of(Path::new(""), path.file_name()?.to_str()?.to_owned(), path).map(|e| e.note)
 }
 
 fn describe(text: &str, stem: &str) -> (String, String, Option<String>, Vec<String>) {
@@ -158,11 +190,11 @@ fn describe(text: &str, stem: &str) -> (String, String, Option<String>, Vec<Stri
 }
 
 impl Library {
-    pub fn open(root: &Path) -> Result<Self> {
+    pub fn open(root: &Path, main: bool) -> Result<Self> {
         if !root.is_dir() {
-            return fail("not_found", "找不到笔记库文件夹，它可能已被移动或所在磁盘未连接");
+            return fail("not_found", format!("找不到「{}」，它可能已被移动或所在磁盘未连接", name_of(root)));
         }
-        let mut lib = Library { root: root.to_owned(), ..Default::default() };
+        let mut lib = Library { root: root.to_owned(), main, ..Default::default() };
         let mut files = Vec::new();
         for e in WalkDir::new(root)
             .into_iter()
@@ -174,7 +206,7 @@ impl Library {
             }
             if e.file_type().is_dir() {
                 lib.folders.extend(rel_of(root, e.path()));
-            } else if has_ext(e.path(), &DOC_EXT) {
+            } else if has_ext(e.path(), lib.exts()) {
                 files.push(e.into_path());
             }
         }
@@ -183,23 +215,19 @@ impl Library {
     }
 
     fn load(&self, path: &Path) -> Option<Entry> {
-        let rel = rel_of(&self.root, path)?;
-        let meta = fs::metadata(path).ok()?;
-        if !meta.is_file() || meta.len() > docio::MAX_DOC {
-            return None;
-        }
-        // 编码异常的文件仍列出，打开时再说明原因
-        let text = fs::read(path).ok().and_then(|b| docio::decode(&b).ok()).map_or(String::new(), |d| d.0);
-        let stem = path.file_stem()?.to_str()?;
-        let (title, excerpt, image, tags) = describe(&text, stem);
-        let note = Note { rel, path: path.to_owned(), title, excerpt, image, tags, modified: docio::modified_ms(&meta) };
-        Some(Entry { note, size: meta.len(), text })
+        note_of(&self.root, rel_of(&self.root, path)?, path)
+    }
+
+    fn exts(&self) -> &'static [&'static str] {
+        if self.main { &DOC_EXT } else { MD_EXT }
     }
 
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             root: self.root.clone(),
-            name: self.root.file_name().map_or("笔记库".into(), |n| n.to_string_lossy().into_owned()),
+            name: name_of(&self.root),
+            main: self.main,
+            missing: None,
             notes: self.entries.values().map(|e| e.note.clone()).collect(),
             folders: self.folders.iter().cloned().collect(),
         }
@@ -207,7 +235,7 @@ impl Library {
 
     /// 按磁盘现状刷新若干路径。没有实际变化时返回 None，自己的保存不会触发多余刷新。
     pub fn refresh(&mut self, paths: &[PathBuf]) -> Option<Delta> {
-        let mut delta = Delta::default();
+        let mut delta = Delta { root: self.root.clone(), ..Default::default() };
         let before = self.folders.len();
         let mut changed = false;
         for path in paths {
@@ -220,12 +248,12 @@ impl Library {
                 {
                     if e.file_type().is_dir() {
                         changed |= rel_of(&self.root, e.path()).is_some_and(|r| self.folders.insert(r));
-                    } else if has_ext(e.path(), &DOC_EXT) && !self.unchanged(e.path()) {
+                    } else if has_ext(e.path(), self.exts()) && !self.unchanged(e.path()) {
                         self.update(e.path(), &mut delta);
                     }
                 }
             } else if path.exists() {
-                if has_ext(path, &DOC_EXT) {
+                if has_ext(path, self.exts()) {
                     self.update(path, &mut delta);
                 }
             } else {
@@ -244,6 +272,14 @@ impl Library {
         changed.then_some(delta)
     }
 
+    /// 和磁盘对不上的位置，交给 `refresh` 处理。用于没有文件监听的场合。
+    pub fn stale(&self) -> Vec<PathBuf> {
+        let gone = self.entries.keys().chain(&self.folders).map(|rel| self.root.join(rel)).filter(|p| !p.exists());
+        let now = fs::read_dir(&self.root).into_iter().flatten().flatten();
+        let now = now.filter(|e| !e.file_name().to_str().is_none_or(is_hidden)).map(|e| e.path());
+        gone.chain(now.filter(|p| p.is_dir() || (has_ext(p, self.exts()) && !self.unchanged(p)))).collect()
+    }
+
     /// Windows 每次保存都会连带报告上级目录，先比时间和大小，避免把整个文件夹重读一遍。
     fn unchanged(&self, path: &Path) -> bool {
         let known = rel_of(&self.root, path).and_then(|r| self.entries.get(&r));
@@ -259,7 +295,8 @@ impl Library {
         }
     }
 
-    pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
+    /// 分数和时间一并返回，便于合并多个文件夹的结果。
+    fn matches(&self, query: &str) -> Vec<(u32, u64, Hit)> {
         let terms: Vec<Regex> = query
             .split_whitespace()
             .filter_map(|t| RegexBuilder::new(&regex::escape(t)).case_insensitive(true).build().ok())
@@ -267,8 +304,7 @@ impl Library {
         if terms.is_empty() {
             return Vec::new();
         }
-        let mut hits: Vec<(u32, u64, Hit)> = self
-            .entries
+        self.entries
             .par_iter()
             .filter_map(|(_, e)| {
                 let n = &e.note;
@@ -294,12 +330,10 @@ impl Library {
                     (e.text[..start].matches('\n').count() + 1, s)
                 });
                 let count = terms[0].find_iter(&e.text).take(999).count();
-                let hit = Hit { path: n.path.clone(), rel: n.rel.clone(), title: n.title.clone(), snippet, line, count };
+                let hit = Hit { root: n.root.clone(), path: n.path.clone(), rel: n.rel.clone(), title: n.title.clone(), snippet, line, count };
                 Some((score, n.modified, hit))
             })
-            .collect();
-        hits.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
-        hits.into_iter().take(limit).map(|h| h.2).collect()
+            .collect()
     }
 
     /// 把相对目录解析到库内，拒绝越界。
@@ -314,6 +348,15 @@ impl Library {
         }
         Ok(dir)
     }
+}
+
+/// 在所有文件夹里搜索。文件夹互相嵌套时同一篇只出现一次。
+pub fn search(libs: &[Library], query: &str, limit: usize) -> Vec<Hit> {
+    let mut hits: Vec<_> = libs.iter().flat_map(|l| l.matches(query)).collect();
+    hits.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut seen = BTreeSet::new();
+    hits.retain(|h| seen.insert(h.2.path.clone()));
+    hits.into_iter().take(limit).map(|h| h.2).collect()
 }
 
 #[cfg(test)]
@@ -343,14 +386,15 @@ mod tests {
         fs::write(root.join(".git/x.md"), "秘密").unwrap();
         fs::write(root.join("旅行/湖.md"), "# 湖\n第一行\nHello 木屋 world").unwrap();
         fs::write(root.join("b.md"), "提到了湖").unwrap();
-        let mut lib = Library::open(root).unwrap();
+        let mut lib = Library::open(root, true).unwrap();
         assert_eq!(lib.snapshot().notes.len(), 2);
         assert_eq!(lib.snapshot().folders, ["旅行", "旅行/空"]);
-        let hits = lib.search("湖", 10);
+        let find = |l: &Library, q: &str| search(std::slice::from_ref(l), q, 10);
+        let hits = find(&lib, "湖");
         assert_eq!((hits.len(), hits[0].title.as_str()), (2, "湖"));
-        let hits = lib.search("hello 木屋", 10);
+        let hits = find(&lib, "hello 木屋");
         assert_eq!((hits[0].line, hits[0].snippet.as_str()), (3, "Hello 木屋 world"));
-        assert!(lib.search("秘密", 10).is_empty());
+        assert!(find(&lib, "秘密").is_empty());
 
         assert!(lib.refresh(&[root.join("b.md")]).is_none());
         fs::write(root.join("b.md"), "新内容").unwrap();
@@ -359,6 +403,45 @@ mod tests {
         let d = lib.refresh(&[root.join("旅行")]).unwrap();
         assert_eq!((d.remove, d.folders), (vec!["旅行/湖.md".to_string()], vec![]));
         assert!(lib.dir("../x").is_err());
+    }
+
+    #[test]
+    fn stale_finds_what_changed_without_a_watcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("甲/乙")).unwrap();
+        fs::write(root.join("一.md"), "# 一\n").unwrap();
+        fs::write(root.join("甲/乙/二.md"), "# 二\n").unwrap();
+        let mut lib = Library::open(root, true).unwrap();
+        assert!(lib.refresh(&lib.stale()).is_none(), "没有变化时不应通知界面");
+        fs::remove_file(root.join("一.md")).unwrap();
+        fs::write(root.join("甲/乙/二.md"), "# 改过的二\n").unwrap();
+        fs::write(root.join("甲/三.md"), "# 三\n").unwrap();
+        let d = lib.refresh(&lib.stale()).unwrap();
+        assert_eq!(d.remove, ["一.md"]);
+        let mut titles: Vec<_> = d.upsert.iter().map(|n| n.title.as_str()).collect();
+        titles.sort_unstable();
+        assert_eq!(titles, ["三", "改过的二"]);
+    }
+
+    #[test]
+    fn project_folders_list_markdown_only_and_never_duplicate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("项目");
+        fs::create_dir_all(root.join("docs/node_modules")).unwrap();
+        for (p, t) in [("README.md", "# 说明"), ("docs/a.mdx", "说明"), ("requirements.txt", "说明"), ("docs/node_modules/x.md", "说明")] {
+            fs::write(root.join(p), t).unwrap();
+        }
+        let outer = Library::open(&root, false).unwrap();
+        let rels: Vec<String> = outer.snapshot().notes.into_iter().map(|n| n.rel).collect();
+        assert_eq!(rels, ["README.md", "docs/a.mdx"]);
+        let inner = Library::open(&root.join("docs"), false).unwrap();
+        assert_eq!(inner.snapshot().name, "docs");
+        assert_eq!(search(&[outer, inner], "说明", 10).len(), 2);
+        let n = peek(&root.join("README.md")).unwrap();
+        assert_eq!((n.title.as_str(), n.root.as_os_str().is_empty()), ("说明", true));
+        assert!(peek(&root.join("没有.md")).is_none());
+        assert!(Library::open(&root.join("没有"), false).is_err());
     }
 
     /// 性能基线：`cargo test --release bench -- --ignored --nocapture`
@@ -373,11 +456,11 @@ mod tests {
             fs::write(dir.join(format!("{i}.md")), format!("# 笔记 {i}\n\n{para}编号 k{i}z")).unwrap();
         }
         let t = std::time::Instant::now();
-        let lib = Library::open(tmp.path()).unwrap();
+        let lib = [Library::open(tmp.path(), true).unwrap()];
         println!("索引 10000 篇：{:?}", t.elapsed());
         for q in ["k9999z", "雪山", "不存在的词"] {
             let t = std::time::Instant::now();
-            let n = lib.search(q, 60).len();
+            let n = search(&lib, q, 60).len();
             println!("搜索 {q}：{n} 条，{:?}", t.elapsed());
         }
     }

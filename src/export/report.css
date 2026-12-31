@@ -1,0 +1,16 @@
+/* 商务报告：藏青主色，标题带色块 */
+:root {
+  --fg: #1c2536; --muted: #5d6b82; --line: #d8dfea; --soft: #f3f6fb; --accent: #1f56c5; --navy: #12264f; --radius: 6px; --lh: 1.74; --mark: #ffe9a8;
+  --k: #1f56c5; --s: #0a7a53; --n: #b1481e; --c: #8492a8; --f: #5b3fb8; --t: #0e7490;
+}
+h1 { margin: 0 0 1.1em; padding: 1.05em 1.1em 1em; border-radius: 10px; background: linear-gradient(120deg, #12264f, #1f56c5); color: #fff; font-size: 1.95em; }
+.front { padding: 1.7em 2em 1.5em; border-radius: 10px; background: linear-gradient(120deg, #12264f, #1f56c5); } .front h1 { padding: 0; background: none; } .front .by { color: #c9d8f8; }
+h2 { padding: 0.12em 0 0.12em 0.7em; border-left: 6px solid var(--accent); color: var(--navy); font-size: 1.45em; }
+h3 { color: var(--accent); } h4 { color: var(--navy); }
+blockquote { padding: 0.8em 1.1em; border-left: 4px solid var(--accent); background: var(--soft); }
+.table { border-radius: 8px; border: 1px solid var(--line); }
+th, td { border: 0; border-bottom: 1px solid var(--line); } th { background: var(--navy); color: #fff; } tr:last-child td { border-bottom: 0; } tbody tr:nth-child(2n) { background: var(--soft); }
+thead tr th:first-child { border-top-left-radius: 7px; } thead tr th:last-child { border-top-right-radius: 7px; }
+li::marker { color: var(--accent); font-weight: 700; }
+hr { height: 2px; background: linear-gradient(90deg, var(--accent), transparent); }
+.toc { border: 0; border-left: 6px solid var(--navy); background: var(--soft); }

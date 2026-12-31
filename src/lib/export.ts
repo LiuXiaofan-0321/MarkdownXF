@@ -1,17 +1,21 @@
-import base from '../styles/base.css?inline'
-import prose from '../styles/prose.css?inline'
-import { call } from './api'
+import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
+import katexCss from 'katex/dist/katex.min.css?inline'
+import { call, type Paper } from './api'
 import { app, type Doc } from './app.svelte'
-import { isRemote, render } from './markdown'
-import { diagram, highlight, localImage, math } from './rich'
-import { esc } from './util'
+import { anchors, fillToc, frontMatter, isRemote, render } from './markdown'
+import { diagram, highlight, imagePath, localImage, math } from './rich'
+import { MARGINS, PAPERS, themeOf, type ExportOptions, type Theme } from './themes'
+import { esc, readBase64 } from './util'
 
-/** 渲染成不依赖应用的完整内容：图片内嵌，公式转 MathML，图表转 SVG */
-async function build(doc: Doc, mathml: boolean): Promise<HTMLElement> {
+const sheets = import.meta.glob<string>('../export/*.css', { query: '?inline', import: 'default' })
+const sheet = (id: string) => sheets[`../export/${id}.css`]!()
+
+/** 渲染成不依赖应用的完整内容：图片内嵌，公式和图表都已画好 */
+async function build(doc: Doc, o: { mathml?: boolean; remote?: boolean; theme?: Theme }): Promise<HTMLElement> {
   const root = document.createElement('article')
-  root.className = 'prose'
+  root.className = 'prose doc'
   root.append(render(doc.text))
-  root.style.cssText = 'position:fixed;left:-9999px;width:720px'
+  root.style.cssText = 'position:fixed;left:-9999px;top:0;width:680px'
   document.body.append(root)
   try {
     const jobs: Promise<unknown>[] = []
@@ -19,7 +23,7 @@ async function build(doc: Doc, mathml: boolean): Promise<HTMLElement> {
       const source = m.textContent ?? ''
       jobs.push(math(m, source, !!m.dataset.display).then(() => {
         const only = m.querySelector('math')
-        if (mathml && only) m.replaceChildren(only)
+        if (o.mathml && only) m.replaceChildren(only)
       }))
     })
     root.querySelectorAll<HTMLElement>('pre').forEach((p) => {
@@ -29,15 +33,15 @@ async function build(doc: Doc, mathml: boolean): Promise<HTMLElement> {
     root.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
       const src = img.dataset.src ?? ''
       img.removeAttribute('data-src')
-      if (isRemote(src) || src.startsWith('data:')) img.src = src
-      else if (doc.path)
-        jobs.push(localImage(doc.path, src).then(async (u) => {
-          img.src = await toData(await (await fetchBlob(u)).slice())
-          await img.decode().catch(() => {})
-        }, () => img.replaceWith(img.alt)))
+      jobs.push(fill(img, src, doc, o.remote !== false).catch(() => {
+        const s = document.createElement('span')
+        s.className = 'missing'
+        s.textContent = `图片：${img.alt || src}`
+        img.replaceWith(s)
+      }))
     })
     await Promise.all(jobs)
-    for (const d of root.querySelectorAll<HTMLElement>('.diagram')) await diagram(d, d.textContent ?? '', false)
+    for (const d of root.querySelectorAll<HTMLElement>('.diagram')) await diagram(d, d.textContent ?? '', o.theme ?? themeOf('apple'))
     root.querySelectorAll('[data-line]').forEach((e) => e.removeAttribute('data-line'))
     root.querySelectorAll('input.check').forEach((e) => e.setAttribute('disabled', ''))
   } finally {
@@ -47,56 +51,188 @@ async function build(doc: Doc, mathml: boolean): Promise<HTMLElement> {
   return root
 }
 
-/** 应用内的 CSP 不放行 fetch(blob:)，改用画布之外的 XHR 也不行，所以直接从图片元素取数据 */
-const fetchBlob = (url: string) =>
-  new Promise<Blob>((ok, no) => {
-    const img = new Image()
-    img.onload = () => {
-      const c = document.createElement('canvas')
-      const scale = Math.min(1, 2400 / img.naturalWidth)
-      c.width = Math.max(1, img.naturalWidth * scale)
-      c.height = Math.max(1, img.naturalHeight * scale)
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-      c.toBlob((b) => (b ? ok(b) : no(new Error('图片无法导出'))), 'image/webp', 0.92)
-    }
-    img.onerror = () => no(new Error('图片无法读取'))
-    img.src = url
-  })
-const toData = (b: Blob) =>
-  new Promise<string>((ok) => {
-    const r = new FileReader()
-    r.onload = () => ok(String(r.result))
-    r.readAsDataURL(b)
-  })
+async function fill(img: HTMLImageElement, src: string, doc: Doc, remote: boolean) {
+  if (src.startsWith('data:')) return void (img.src = src)
+  if (isRemote(src)) {
+    if (!remote) throw 0
+    const url = src.startsWith('//') ? `https:${src}` : src
+    // 先确认能打开，打不开的换成文字说明，不留破图
+    await new Promise((ok, no) => {
+      const probe = new Image()
+      probe.onload = ok
+      probe.onerror = no
+      setTimeout(no, 12_000)
+      probe.src = url
+    })
+    return void (img.src = url)
+  }
+  if (!doc.path) throw 0
+  img.src = await embed(doc.path, src)
+  await img.decode().catch(() => {})
+}
 
-export async function exportHtml(doc: Doc) {
-  const root = await build(doc, true)
+/** 小图和矢量图原样内嵌，过大的照片缩到够用的尺寸 */
+async function embed(doc: string, src: string) {
+  const bytes = await call('read_image', { doc, src: imagePath(src) })
+  const ext = imagePath(src).split('.').pop()!.toLowerCase()
+  const type = { svg: 'image/svg+xml', jpg: 'image/jpeg' }[ext] ?? `image/${ext}`
+  if (ext === 'svg' || ext === 'gif' || bytes.byteLength < 1_500_000) return `data:${type};base64,${await readBase64(new Blob([bytes]))}`
+  const img = new Image()
+  img.src = await localImage(doc, src)
+  await img.decode()
+  const c = document.createElement('canvas')
+  const scale = Math.min(1, 2400 / img.naturalWidth)
+  c.width = Math.max(1, img.naturalWidth * scale)
+  c.height = Math.max(1, img.naturalHeight * scale)
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return c.toDataURL(ext === 'png' ? 'image/webp' : 'image/jpeg', 0.92)
+}
+
+const dataUrl = async (url: string) => `data:font/woff2;base64,${await readBase64(await (await fetch(url)).blob())}`
+let interFont: Promise<string> | undefined
+const katexFonts = new Map<string, Promise<string>>()
+
+/** 公式字体随文件一起带走。论文风格的正文也用这套 Computer Modern */
+async function mathCss(all: boolean) {
+  const faces = katexCss.match(/@font-face\s*\{[^}]*\}/g) ?? []
+  const rules = katexCss.replace(/@font-face\s*\{[^}]*\}/g, '')
+  const out = await Promise.all(
+    faces.filter((f) => all || /KaTeX_Main\b/.test(f)).map(async (f) => {
+      // 很小的字体在构建时已经被内联成 data 地址，其余的是文件路径
+      const url = /url\(["']?((?:data:font\/woff2|[^"')]+\.woff2)[^"')]*)["']?\)/.exec(f)?.[1]
+      if (!url) return ''
+      if (!katexFonts.has(url)) katexFonts.set(url, url.startsWith('data:') ? Promise.resolve(url) : dataUrl(url))
+      return `${f.slice(0, f.indexOf('src:'))}src:url(${await katexFonts.get(url)}) format("woff2")}`
+    }),
+  )
+  return out.join('\n') + (all ? rules : '')
+}
+
+function meta(text: string) {
+  const raw = frontMatter(text)?.raw ?? ''
+  const get = (k: string) => new RegExp(`^${k}:[ \\t]*(.+)$`, 'mi').exec(raw)?.[1]?.trim().replace(/^["'[]+|["'\]]+$/g, '') ?? ''
+  return { title: get('title'), by: [get('authors?'), get('date')].filter(Boolean).join('　·　') }
+}
+
+/** 导出时才需要的整理：标题锚点、目录、题头，以及帮助分页的标记 */
+function polish(root: HTMLElement, doc: Doc, o: ExportOptions) {
+  root.classList.remove('prose')
+  anchors(root)
+  const { title, by } = meta(doc.text)
+  const first = root.querySelector<HTMLElement>(':scope > h1:first-child')
+  if (first ? by : title) {
+    const head = document.createElement('header')
+    head.className = 'front'
+    const h1 = first ?? Object.assign(document.createElement('h1'), { textContent: title })
+    root.prepend(head)
+    head.append(h1)
+    if (by) head.append(Object.assign(document.createElement('p'), { className: 'by', textContent: by }))
+  }
+  if (o.toc && !root.querySelector('nav.toc')) {
+    const nav = document.createElement('nav')
+    nav.className = 'toc'
+    fillToc(nav, root)
+    const head = root.querySelector(':scope > .front, :scope > h1:first-child')
+    if (nav.childElementCount) head ? head.after(nav) : root.prepend(nav)
+  }
+  root.querySelectorAll<HTMLElement>('.table').forEach((t) => {
+    const n = t.querySelector('tr')?.childElementCount ?? 0
+    t.classList.add(n <= 5 ? 'few' : n <= 8 ? 'many' : 'crowd')
+  })
+  // 直接写出来的长网址允许在任意字符处换行，否则两端对齐时会撑开前一行
+  root.querySelectorAll('a').forEach((a) => /^(https?:\/\/|www\.)/.test(a.textContent ?? '') && a.classList.add('url'))
+  // 金额这类短数字不在单元格中间折行
+  root.querySelectorAll<HTMLElement>('td').forEach((c) => (c.textContent ?? '').length <= 14 && /^[\s\d.,:%+\-–/¥$€£]+$/.test(c.textContent ?? '') && (c.style.whiteSpace = 'nowrap'))
+  root.querySelectorAll('pre').forEach((p) => (p.textContent ?? '').split('\n').length <= 26 && p.classList.add('keep'))
+  const h2 = [...root.querySelectorAll<HTMLElement>('h2')]
+  // 作者自己编过号就不再加编号
+  if (!h2.some((h) => /^\s*(\d|[一二三四五六七八九十]+[、.]|第[一二三四五六七八九十\d]+)/.test(h.textContent ?? ''))) root.classList.add('numbered')
+  if (o.theme === 'orange') h2.forEach((h) => {
+    const s = document.createElement('span')
+    s.className = 'tab'
+    s.append(...h.childNodes)
+    h.append(s)
+  })
+  const lead = [...root.children].find((e) => e.localName === 'p' && (e.textContent ?? '').trim().length > 40 && !e.querySelector('img'))
+  if (lead && /^[\p{L}\p{N}]/u.test(lead.textContent!.trim()) && lead.firstChild?.nodeType === Node.TEXT_NODE) lead.classList.add('lead')
+  if (o.format === 'pdf') {
+    root.querySelectorAll('details').forEach((d) => d.setAttribute('open', ''))
+    root.querySelectorAll('.footnote-backref').forEach((a) => a.remove())
+  }
+}
+
+export interface Page { html: string; paper: Paper | null; width: number }
+
+/** 正文只在内容、主题或网络图片开关变化时重新渲染，调整纸张和字号不必重来 */
+let cache: { key: string; root: HTMLElement } | null = null
+async function body(doc: Doc, o: ExportOptions) {
+  const key = [doc.id, doc.rev, doc.path, o.theme, o.remote, o.toc, o.format].join('|')
+  if (cache?.key !== key) {
+    const root = await build(doc, { remote: o.format === 'html' || o.remote, theme: themeOf(o.theme) })
+    polish(root, doc, o)
+    cache = { key, root }
+  }
+  return cache.root
+}
+
+/** 生成一份独立网页。`view` 为预览时把页边距画在页面里，`height` 用于长页 */
+export async function compose(doc: Doc, o: ExportOptions, view: 'preview' | 'file', height = 0): Promise<Page> {
+  const theme = themeOf(o.theme)
+  const root = await body(doc, o)
+  const [, w, h] = PAPERS[o.paper]
+  const [, top, side, bottom] = MARGINS[o.margin]
+  const long = o.paper === 'long'
   const title = app.titleOf(doc)
-  const css = `${base.slice(0, base.indexOf('*, *::before'))}\n${prose}
-body{margin:0;background:var(--bg);font-family:var(--font-ui);-webkit-font-smoothing:antialiased}
-.prose{max-width:720px;margin:0 auto;padding:64px 24px 96px;--size:17px}
-input.check{width:1.05em;height:1.05em;accent-color:var(--accent);vertical-align:-.12em}
-@media print{.prose{padding:0}}`
+  const css = [await sheet('core')]
+  if (theme.base) css.push(await sheet(theme.base))
+  css.push(await sheet(theme.id))
+  const hasMath = !!root.querySelector('.katex')
+  if (hasMath || theme.id === 'paper') css.push(await mathCss(hasMath))
+  if (/Inter Export/.test(css.join('')) && !['github', 'github-dark', 'paper', 'magazine', 'newsprint'].includes(theme.id)) {
+    interFont ??= dataUrl(inter)
+    css.push(`@font-face{font-family:"Inter Export";font-weight:100 900;src:url(${await interFont}) format("woff2")}`)
+  }
+  let paper: Paper | null = null
+  if (o.format === 'html') css.push(`:root{--zoom:${o.scale}}`)
+  else {
+    css.push(`:root{--scale:${o.scale * (o.paper === 'a5' ? 0.88 : 1)}${long ? '' : `;--tall:${h - top - bottom - 12}mm`}}`)
+    const small = `font:8.5pt ${theme.font === 'serif' ? 'Georgia,"Songti SC","Noto Serif CJK SC",SimSun,serif' : '-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif'};color:${theme.muted}`
+    const text = title.replace(/[\\"]/g, '\\$&').replace(/\s+/g, ' ')
+    const marks = o.furniture && !long ? `@bottom-center{content:counter(page) " / " counter(pages);${small}}@top-left{content:"${text}";${small}}` : ''
+    paper = {
+      width: w,
+      height: long ? Math.min(Math.max(height, 60), 5000) : h,
+      margin: long ? [0, 0, 0, 0] : [top, side, bottom, side],
+      ink: { background: theme.bg, color: theme.muted, title: text, numbers: !!marks },
+    }
+    css.push(
+      `@page{size:${paper.width}mm ${paper.height}mm;margin:${paper.margin.map((m) => `${m}mm`).join(' ')};background:${theme.bg};${marks}}`,
+      marks ? '@page:first{@top-left{content:none}}' : '',
+      long || view === 'preview' ? `body{padding:${top}mm ${side}mm ${bottom}mm}` : '',
+      // 长页只有一张纸，手动分页在这里没有意义
+      long ? '.page-break{display:none}' : '',
+    )
+  }
   const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="${o.format === 'html' ? 'web' : 'page'} theme-${theme.id}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="generator" content="MarkdownXF">
 <title>${esc(title)}</title>
-<style>${css}</style>
+<style>${css.join('\n').replace(/<\/style/gi, '<\\/style')}</style>
 </head>
 <body>
 ${root.outerHTML}
 </body>
 </html>
 `
-  const path = await call('export_file', { name: doc.name, ext: 'html', content: html })
-  if (path) app.say('已导出 HTML')
+  return { html, paper, width: o.format === 'html' ? 900 : (w * 96) / 25.4 }
 }
 
 /** 富文本拷贝，粘贴到 Word、邮件或公众号编辑器时保留格式 */
 export async function copyRich(doc: Doc) {
-  const root = await build(doc, true)
+  const root = await build(doc, { mathml: true })
   await navigator.clipboard.write([
     new ClipboardItem({
       'text/html': new Blob([root.innerHTML], { type: 'text/html' }),
@@ -106,25 +242,35 @@ export async function copyRich(doc: Doc) {
   app.say('已拷贝，可以粘贴到 Word 或邮件')
 }
 
-/** 打印始终用浅色排版，内容放进独立容器，不受当前视图影响 */
-export async function print(doc: Doc) {
-  const root = await build(doc, false)
-  const theme = document.documentElement.dataset.theme
-  const title = document.title
-  const page = document.createElement('div')
-  page.id = 'print'
-  page.append(root)
-  document.body.append(page)
-  document.body.classList.add('printing')
-  document.documentElement.dataset.theme = 'light'
-  document.title = doc.name
-  const restore = () => {
-    page.remove()
-    document.body.classList.remove('printing')
-    document.documentElement.dataset.theme = theme
-    document.title = title
+/** 在看不见的框架里排一次版，量出正文总高度，单位毫米 */
+export async function measure(html: string, width: number): Promise<number> {
+  const f = document.createElement('iframe')
+  f.setAttribute('sandbox', 'allow-same-origin')
+  f.style.cssText = `position:fixed;left:-20000px;top:0;width:${width}px;height:100px;border:0;visibility:hidden`
+  f.srcdoc = html
+  document.body.append(f)
+  try {
+    await new Promise((ok) => (f.onload = ok))
+    return (await settled(f)) / (96 / 25.4)
+  } finally {
+    f.remove()
   }
-  window.addEventListener('afterprint', restore, { once: true })
-  await new Promise((r) => setTimeout(r, 60))
-  window.print()
+}
+
+/** 等字体和图片就绪后返回内容高度，单位像素 */
+export async function settled(f: HTMLIFrameElement): Promise<number> {
+  const d = f.contentDocument
+  if (!d) return 0
+  const wait = Promise.all([d.fonts.ready, ...[...d.images].map((i) => i.decode().catch(() => {}))])
+  await Promise.race([wait, new Promise((r) => setTimeout(r, 8000))])
+  return Math.ceil(d.body.getBoundingClientRect().height)
+}
+
+/** 返回保存位置，用户取消时返回空 */
+export async function exportFile(doc: Doc, o: ExportOptions): Promise<string | null> {
+  const long = o.format === 'pdf' && o.paper === 'long'
+  let page = await compose(doc, o, 'file', 100)
+  // 长页要先知道总高度，留两毫米余量避免多出一张空白页
+  if (long) page = await compose(doc, o, 'file', (await measure(page.html, page.width)) + 2)
+  return call('export_doc', { name: app.titleOf(doc), html: page.html, paper: page.paper })
 }

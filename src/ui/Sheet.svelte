@@ -25,7 +25,7 @@
   }
 </script>
 
-<div class="scrim no-print" role="presentation" in:fade={{ duration: 140 }} onpointerdown={(e) => e.target === e.currentTarget && close()}>
+<div class="scrim" role="presentation" in:fade={{ duration: 140 }} onpointerdown={(e) => e.target === e.currentTarget && close()}>
   <div class="sheet" bind:this={dialog} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" style:width="{width}px" style:height="{height}px" onkeydown={trap}>
     {@render children()}
     <button class="icon-btn x" aria-label="关闭" onclick={close}><X size={16} strokeWidth={2.1} /></button>

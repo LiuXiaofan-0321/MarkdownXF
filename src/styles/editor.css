@@ -8,6 +8,8 @@
 .cm-editor.cm-typewriter .cm-content { padding-top: 38vh; padding-bottom: 55vh; }
 .cm-editor .cm-line { padding: 0.18em 0; }
 .cm-editor .cm-cursor { border-left: 2px solid var(--accent); margin-left: -1px; border-radius: 2px; }
+/* 打开光标闪烁时用柔和的明暗过渡，不是硬切 */
+.cm-editor.cm-focused > .cm-scroller > .cm-cursorLayer { animation-timing-function: ease-in-out !important; }
 .cm-editor .cm-selectionBackground, .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; border-radius: 3px; }
 .cm-editor .cm-placeholder { color: var(--text-3); }
 

@@ -167,7 +167,7 @@ fn once(ctx: &Ctx, state: &mut State, allow_mass_delete: bool) -> Result<Report>
                 }
                 _ => {
                     store::snapshot(ctx.history, &path);
-                    if trash::delete(&path).is_err() {
+                    if crate::recycle(&path).is_err() {
                         fs::remove_file(&path)?;
                     }
                     state.base.remove(&rel);

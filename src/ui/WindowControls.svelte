@@ -5,7 +5,7 @@
 </script>
 
 {#if native}
-  <div class="controls no-print">
+  <div class="controls">
     <button aria-label="最小化" onclick={frame.minimize}><svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg></button>
     <button aria-label={max ? '还原' : '最大化'} onclick={frame.toggleMaximize}>
       {#if max}<svg viewBox="0 0 10 10"><rect x=".5" y="2.5" width="7" height="7" rx="1.2" /><path d="M2.5 2.5V1.7A1.2 1.2 0 0 1 3.7.5h4.6a1.2 1.2 0 0 1 1.2 1.2v4.6a1.2 1.2 0 0 1-1.2 1.2h-.8" /></svg>

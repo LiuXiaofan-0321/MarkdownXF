@@ -25,6 +25,9 @@ pub fn store<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 }
 
 pub fn key(path: &Path) -> String {
+    // iOS 更新应用后会换掉容器目录，编号只取容器内的部分，版本历史和同步记录才接得上
+    #[cfg(target_os = "ios")]
+    let path = std::env::var_os("HOME").and_then(|h| path.strip_prefix(h).ok()).unwrap_or(path);
     let s = path.to_string_lossy();
     blob_hash(if cfg!(windows) { s.to_lowercase() } else { s.into_owned() }.as_bytes())[..20].to_string()
 }

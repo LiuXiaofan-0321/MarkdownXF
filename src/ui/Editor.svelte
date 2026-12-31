@@ -45,7 +45,7 @@
   })
 </script>
 
-<div class="editor no-print" class:hidden={!app.active} bind:this={host}></div>
+<div class="editor" class:hidden={!app.active} bind:this={host}></div>
 
 <style>
   .editor { height: 100%; min-height: 0; overflow: hidden; }

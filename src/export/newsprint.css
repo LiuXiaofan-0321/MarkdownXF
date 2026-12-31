@@ -1,0 +1,16 @@
+/* 报刊：灰白新闻纸与黑色粗线 */
+:root {
+  --body: var(--serif); --bg: #f3f2ee; --fg: #1f0909; --muted: #5d5751; --line: #c5c1b8; --soft: #e8e6df; --accent: #065588; --radius: 0; --fs: 14.8px; --lh: 1.76; --mark: #f1dc8f;
+  --k: #7a1fa2; --s: #8a3b12; --n: #0b5394; --c: #8b857c; --f: #3f5f1f; --t: #065588;
+}
+h1 { margin: 0 0 1em; padding: 0.35em 0; border-top: 5px double var(--fg); border-bottom: 1.5px solid var(--fg); font-size: 2.3em; text-align: center; }
+.front { text-align: center; } .front h1 { margin-bottom: 0.4em; } .by { text-align: center; }
+h2 { padding-bottom: 0.2em; border-bottom: 1.5px solid var(--fg); font-size: 1.5em; }
+h3 { font-size: 1.22em; font-style: normal; } h4 { text-decoration: underline; text-underline-offset: 4px; }
+p { text-align: justify; }
+blockquote { border-left: 4px solid var(--fg); color: var(--muted); font-style: normal; }
+th, td { border-color: #a9a498; } th { background: var(--fg); color: var(--bg); } tbody tr:nth-child(2n) { background: var(--soft); }
+pre { border: 1px solid var(--line); }
+hr { height: 3px; border-top: 1px solid var(--fg); border-bottom: 1px solid var(--fg); background: none; }
+.alert { border: 1.5px solid var(--fg); border-left-width: 6px; background: none; --tone: var(--fg) !important; }
+.toc { border: 1.5px solid var(--fg); }

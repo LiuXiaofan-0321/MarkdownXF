@@ -1,0 +1,19 @@
+/* 橙心：公众号常见的暖色排版 */
+:root {
+  --fg: #3b3a39; --muted: #8b7a6c; --line: #f3dcc8; --soft: #fff7f0; --accent: #e8650d; --radius: 8px; --lh: 1.85; --mark: #ffe0c2;
+  --k: #d1470c; --s: #2e7d4f; --n: #9a4bc4; --c: #a99c90; --f: #1f6f8b; --t: #b0620f;
+}
+h1 { color: var(--accent); font-size: 1.95em; text-align: center; }
+.front { text-align: center; }
+h2 { margin-top: 2.1em; border-bottom: 2px solid var(--accent); font-size: 1.3em; line-height: 1.2; }
+h2 > span.tab { display: inline-block; padding: 0.32em 0.95em 0.28em; border-radius: 8px 8px 0 0; background: var(--accent); color: #fff; }
+h3 { padding-left: 0.6em; border-left: 4px solid var(--accent); font-size: 1.14em; }
+strong { color: var(--accent); }
+h1 strong, h2 strong { color: inherit; }
+code { background: #fff0e3; color: #c5530a; } pre code { background: none; color: inherit; }
+blockquote { padding: 0.9em 1.1em; border-left: 4px solid #ffb27a; border-radius: 0 8px 8px 0; background: var(--soft); }
+pre { border: 1px solid var(--line); }
+th { background: var(--accent); color: #fff; } tbody tr:nth-child(2n) { background: var(--soft); }
+li::marker { color: var(--accent); }
+hr { height: 1px; background: repeating-linear-gradient(90deg, #ffb27a 0 8px, transparent 8px 14px); }
+.toc { border: 1px dashed #ffb27a; background: var(--soft); }

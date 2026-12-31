@@ -1,16 +1,20 @@
 /** 浏览器里的演示后端：文件存在内存中，接口行为与 Rust 端一致，供界面预览和自动测试使用。 */
-import type { Boot, Delta, FileDoc, Format, Hit, Library, Note, SyncInfo } from '../lib/api'
+import type { Boot, Delta, FileDoc, Folder, Format, Hit, Note, SyncInfo } from '../lib/api'
 import { compare } from '../lib/diff'
 import { WELCOME } from '../lib/welcome'
 import { landscape } from './landscape.js'
 
 const ROOT = '/Users/me/我的笔记'
+const PROJECT = '/Users/me/项目/极光天气'
 const DAY = 86400000
 const now = Date.now()
 interface File { text: string; time: number; format: Format }
 const LF: Format = { encoding: 'UTF-8', bom: false, eol: '\n' }
 const files = new Map<string, File>()
-const folders = new Set<string>()
+/** 每个顶层文件夹里的子文件夹 */
+const folders = new Map<string, Set<string>>([[ROOT, new Set()], [PROJECT, new Set()]])
+/** 侧栏里打开着的 */
+const opened = new Set<string>()
 const images = new Map<string, Blob>()
 const versions = new Map<string, { id: string; time: number; text: string }[]>()
 const drafts = new Map<string, unknown>()
@@ -20,37 +24,45 @@ let sync: SyncInfo | null = null
 let remote: string | null = null
 const params = new URLSearchParams(location.search)
 
-const put = (rel: string, text: string, age = 0) => {
+const put = (rel: string, text: string, age = 0, root = ROOT) => {
   const dir = rel.split('/').slice(0, -1)
-  dir.forEach((_, i) => folders.add(dir.slice(0, i + 1).join('/')))
-  files.set(`${ROOT}/${rel}`, { text, time: now - age, format: LF })
+  dir.forEach((_, i) => folders.get(root)!.add(dir.slice(0, i + 1).join('/')))
+  files.set(`${root}/${rel}`, { text, time: now - age, format: LF })
 }
+const rootOf = (p: string) => [...opened].find((r) => p.startsWith(r + '/'))
 const hash = (s: string) => {
   let h = 5381
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
   return h.toString(16)
 }
 
-function note(path: string, f: File): Note {
-  const rel = path.slice(ROOT.length + 1)
+function note(path: string, f: File, root = rootOf(path) ?? ''): Note {
+  const rel = root ? path.slice(root.length + 1) : path.split('/').pop()!
   const body = f.text.replace(/^---\n[\s\S]*?\n---\n/, '')
   const title = /^# (.+)$/m.exec(body)?.[1] ?? rel.split('/').pop()!.replace(/\.md$/, '')
   const excerpt = body.replace(/^# .+$/m, '').replace(/```[\s\S]*?```/g, '').replace(/!\[.*?\]\(.*?\)/g, '').replace(/^[\s>#*-]+(\[.\])?/gm, '').replace(/[*`|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
   const image = /!\[.*?\]\((.*?)\)/.exec(body)?.[1] ?? null
   const meta = /^---\n[\s\S]*?tags: \[(.*?)\]/.exec(f.text)?.[1]?.split(/,\s*/) ?? []
   const tags = [...new Set([...meta, ...[...body.matchAll(/(?:^|\s)#([\p{L}_][\p{L}\p{N}_/-]*)/gmu)].map((m) => m[1]!)])]
-  return { rel, path, title, excerpt, image, tags, modified: f.time }
+  return { root, rel, path, title, excerpt, image, tags, modified: f.time }
 }
-const inside = (p: string) => p.startsWith(ROOT + '/')
-const snapshot = (): Library => ({
-  root: ROOT, name: '我的笔记', folders: [...folders].sort(),
-  notes: [...files].filter(([p]) => inside(p)).map(([p, f]) => note(p, f)),
-})
+const snapshot = (root = ROOT): Folder => {
+  opened.add(root)
+  return {
+    root, name: root.split('/').pop()!, main: root === ROOT, missing: null, folders: [...folders.get(root)!].sort(),
+    notes: [...files].filter(([p]) => p.startsWith(root + '/')).map(([p, f]) => note(p, f, root)),
+  }
+}
 const emit = (name: string, payload: unknown) => listeners.get(name)?.forEach((f) => f(structuredClone(payload)))
-const delta = (upsert: string[], remove: string[] = []) =>
-  emit('library', {
-    upsert: upsert.filter(inside).map((p) => note(p, files.get(p)!)), remove: remove.map((p) => p.slice(ROOT.length + 1)), folders: [...folders].sort(),
-  } satisfies Delta)
+const delta = (upsert: string[], remove: string[] = [], also?: string) => {
+  for (const root of opened) {
+    const mine = (p: string) => p.startsWith(root + '/')
+    if (root !== also && ![...upsert, ...remove].some(mine)) continue
+    emit('library', {
+      root, upsert: upsert.filter(mine).map((p) => note(p, files.get(p)!, root)), remove: remove.filter(mine).map((p) => p.slice(root.length + 1)), folders: [...folders.get(root)!].sort(),
+    } satisfies Delta)
+  }
+}
 const fail = (kind: string, message: string) => { throw { kind, message } }
 const file = (path: string) => files.get(path) ?? fail('not_found', '找不到这个文件，它可能已被移动或删除')
 const doc = (path: string, f: File): FileDoc => ({ path, text: f.text, format: f.format, hash: hash(f.text), modified: f.time, readonly: false })
@@ -60,7 +72,7 @@ function free(dir: string, name: string) {
   for (let i = 2; files.has(p); i++) p = `${dir}/${s} ${i}.md`
   return p
 }
-const dirOf = (folder: string) => (folder ? `${ROOT}/${folder}` : ROOT)
+const dirOf = (root: string, folder: string) => (folder ? `${root}/${folder}` : root)
 function move(from: string, to: string) {
   if (from === to) return to
   if (files.has(to)) fail('exists', '这个位置已有同名项目')
@@ -73,13 +85,18 @@ function move(from: string, to: string) {
 const commands: Record<string, (a: any) => unknown> = {
   boot: (): Boot => ({
     state: { settings: { theme: params.get('theme') ?? 'light' }, ...state }, library: params.has('welcome') ? null : snapshot(), missing: null,
-    open: params.getAll('open'), recents: [], drafts: [], version: '1.0.1',
+    folders: params.has('project') ? (setTimeout(() => emit('folder', { folder: snapshot(PROJECT), reveal: false }), 20), [PROJECT]) : [], reveal: null,
+    open: params.getAll('open'), recents: [], drafts: [], version: '1.1.0',
   }),
+  open_folder: () => snapshot(PROJECT),
+  rescan: () => {},
+  close_folder: ({ root }) => void opened.delete(root),
+  peek: ({ paths }) => paths.filter((p: string) => files.has(p)).map((p: string) => note(p, files.get(p)!)),
   save_state: ({ state: s }) => void (state = s),
   choose_library: () => snapshot(),
   default_library: () => {
     files.clear()
-    folders.clear()
+    folders.get(ROOT)!.clear()
     return snapshot()
   },
   choose_files: () => ['/Users/me/下载/课程讲义.md'],
@@ -102,9 +119,10 @@ const commands: Record<string, (a: any) => unknown> = {
     files.set(path, { text, time: Date.now(), format })
     return doc(path, files.get(path)!)
   },
-  export_file: ({ name, ext, content }) => ((window as any).exported = content, `/Users/me/桌面/${name}.${ext}`),
-  create_note: ({ folder, name, text }) => {
-    const p = free(dirOf(folder), name)
+  export_doc: ({ name, html, paper }) => ((window as any).exported = { name, html, paper }, `/Users/me/桌面/${name}.${paper ? 'pdf' : 'html'}`),
+  show_export: () => void ((window as any).shown = true),
+  create_note: ({ root, folder, name, text }) => {
+    const p = free(dirOf(root, folder), name)
     files.set(p, { text, time: Date.now(), format: LF })
     delta([p])
     return p
@@ -114,40 +132,43 @@ const commands: Record<string, (a: any) => unknown> = {
     const to = `${dir}/${name.replace(/[\\/:*?"<>|]/g, ' ').trim()}.md`
     return move(path, numbered && to !== path && files.has(to) ? free(dir, name) : to)
   },
-  move_note: ({ path, folder }) => move(path, `${dirOf(folder)}/${path.split('/').pop()}`),
+  move_note: ({ path, root, folder }) => move(path, `${dirOf(root, folder)}/${path.split('/').pop()}`),
   delete_note: ({ path }) => (files.delete(path), delta([], [path])),
-  create_folder: ({ parent, name }) => {
+  create_folder: ({ root, parent, name }) => {
     const rel = parent ? `${parent}/${name}` : name
-    if (folders.has(rel)) fail('exists', '这个位置已有同名文件夹')
-    folders.add(rel)
-    delta([])
+    const set = folders.get(root)!
+    if (set.has(rel)) fail('exists', '这个位置已有同名文件夹')
+    set.add(rel)
+    delta([], [], root)
     return rel
   },
-  rename_folder: ({ folder, name }) => {
+  rename_folder: ({ root, folder, name }) => {
+    const set = folders.get(root)!
     const to = [...folder.split('/').slice(0, -1), name].join('/')
-    for (const f of [...folders]) if (f === folder || f.startsWith(folder + '/')) folders.delete(f), folders.add(to + f.slice(folder.length))
-    const list = [...files.keys()].filter((p) => p.startsWith(`${dirOf(folder)}/`))
-    for (const p of list) move(p, dirOf(to) + p.slice(dirOf(folder).length))
-    delta([])
+    for (const f of [...set]) if (f === folder || f.startsWith(folder + '/')) set.delete(f), set.add(to + f.slice(folder.length))
+    const from = dirOf(root, folder)
+    for (const p of [...files.keys()].filter((x) => x.startsWith(`${from}/`))) move(p, dirOf(root, to) + p.slice(from.length))
+    delta([], [], root)
     return to
   },
-  delete_folder: ({ folder }) => {
-    const list = [...files.keys()].filter((p) => p.startsWith(`${dirOf(folder)}/`))
+  delete_folder: ({ root, folder }) => {
+    const set = folders.get(root)!
+    const list = [...files.keys()].filter((p) => p.startsWith(`${dirOf(root, folder)}/`))
     list.forEach((p) => files.delete(p))
-    for (const f of [...folders]) if (f === folder || f.startsWith(folder + '/')) folders.delete(f)
-    delta([], list)
+    for (const f of [...set]) if (f === folder || f.startsWith(folder + '/')) set.delete(f)
+    delta([], list, root)
   },
   search: ({ query }) => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
     const out: (Hit & { s: number })[] = []
     for (const [path, f] of files) {
-      if (!inside(path)) continue
+      if (!rootOf(path)) continue
       const n = note(path, f)
       const all = `${n.title}\n${f.text}`.toLowerCase()
       if (!terms.every((t: string) => all.includes(t))) continue
       const lines = f.text.split('\n')
       const i = Math.max(0, lines.findIndex((l) => l.toLowerCase().includes(terms[0])))
-      out.push({ path, rel: n.rel, title: n.title, snippet: lines[i] ?? '', line: i + 1, count: all.split(terms[0]).length - 1, s: n.title.toLowerCase().includes(terms[0]) ? 1 : 0 })
+      out.push({ root: n.root, path, rel: n.rel, title: n.title, snippet: lines[i] ?? '', line: i + 1, count: all.split(terms[0]).length - 1, s: n.title.toLowerCase().includes(terms[0]) ? 1 : 0 })
     }
     return out.sort((a, b) => b.s - a.s)
   },
@@ -216,7 +237,7 @@ Object.assign(window, {
     edit(path: string, text: string | null) {
       if (text === null) files.delete(path)
       else files.set(path, { text, time: Date.now(), format: LF })
-      if (inside(path)) delta(text === null ? [] : [path], text === null ? [path] : [])
+      delta(text === null ? [] : [path], text === null ? [path] : [])
       emit('disk', [{ path, hash: text === null ? null : hash(text) }])
     },
   },
@@ -261,5 +282,11 @@ put('工作/会议/设计评审.md', `# 设计评审\n\n工具栏减到四个按
 put('读书/置身事内.md', `# 置身事内\n\n地方政府不只是提供服务的机构，也是经济活动的参与者。 #阅读\n\n> 理解政府，要先理解它的约束。\n`, DAY * 12)
 put('读书/写作这门手艺.md', `# 写作这门手艺\n\n先把话说清楚，再考虑说得好听。 #阅读 #写作\n`, DAY * 48)
 for (const [folder, name, text] of WELCOME.slice(1)) put(`${folder ? folder + '/' : ''}${name}.md`, text, DAY * 6)
+put('README.md', `# 极光天气\n\n一个看极光概率的小应用。先读 [架构说明](docs/架构说明.md)。\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n`, DAY, PROJECT)
+put('docs/架构说明.md', `# 架构说明\n\n客户端每十分钟取一次 KP 指数，离线时显示上一次的结果。 #产品\n`, DAY * 2, PROJECT)
+put('docs/接口/预报接口.md', `# 预报接口\n\n\`GET /v1/forecast?lat=69.6&lon=18.9\`\n\n| 字段 | 含义 |\n| --- | --- |\n| kp | 地磁活动指数 |\n| cloud | 云量 |\n`, DAY * 3, PROJECT)
+put('docs/接口/错误码.md', `# 错误码\n\n- \`429\` 请求太频繁\n`, DAY * 9, PROJECT)
+put('CHANGELOG.md', `# 更新记录\n\n## 0.3.0\n\n- 新增小组件\n`, DAY * 6, PROJECT)
+for (const d of ['src', 'src/components', 'public']) folders.get(PROJECT)!.add(d)
 files.set('/Users/me/下载/课程讲义.md', { text: '# 第一讲\r\n\r\n极限的定义。\r\n'.replaceAll('\r\n', '\n'), time: now, format: { ...LF, eol: '\r\n' } })
 state = { open: ['旅行手记'], stars: ['旅行手记/湖畔的清晨.md'] }

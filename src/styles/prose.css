@@ -1,4 +1,4 @@
-/* 正文排版。阅读视图、导出的 HTML 和打印共用 */
+/* 正文排版。阅读视图用，导出风格在 src/export */
 .prose {
   --size: 16px; --leading: 1.75;
   color: var(--text); font-size: var(--size); line-height: var(--leading); overflow-wrap: break-word;
@@ -49,6 +49,14 @@
 .prose img { max-width: 100%; height: auto; border-radius: 14px; vertical-align: middle; }
 .prose p > img:only-child { display: block; margin: 0.4em auto; }
 .prose kbd { display: inline-block; padding: 0.22em 0.5em; border-radius: 6px; background: var(--card); box-shadow: var(--shadow-1); font-size: 0.8em; color: var(--text-2); }
+.prose ins { text-decoration: underline; text-underline-offset: 3px; }
+.prose sub, .prose sup { font-size: 0.75em; line-height: 0; }
+.prose abbr[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.prose dt { font-weight: 700; } .prose dd { margin: 0.2em 0 0.8em 1.6em; }
+.prose [align='center'] { text-align: center; } .prose [align='right'] { text-align: right; }
+.prose .toc { margin: 0 0 1em; padding: 0.8em 1.1em; border-radius: 14px; background: var(--code); }
+.prose .toc a { display: block; padding: 0.12em 0; color: var(--text); } .prose .toc .l2 { padding-left: 1.4em; } .prose .toc .l3 { padding-left: 2.8em; color: var(--text-2); }
+.prose .page-break { height: 1px; margin: 2em 0; background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 12px); }
 .prose mark { background: color-mix(in srgb, #ffcc00 38%, transparent); color: inherit; border-radius: 4px; padding: 0.05em 0.2em; }
 .prose .math[data-display], .cm-block.math { display: block; margin: 0 0 1em; padding: 0.4em 0; overflow-x: auto; overflow-y: hidden; text-align: center; }
 .prose .diagram { margin: 0 0 1em; padding: 1.2em; border-radius: 14px; background: var(--code); text-align: center; overflow-x: auto; }
@@ -72,9 +80,3 @@
 .tok-comment { color: var(--c); font-style: italic; }
 .tok-variableName.tok-definition, .tok-propertyName, .tok-labelName { color: var(--f); }
 .tok-typeName, .tok-className, .tok-namespace, .tok-macroName { color: var(--t); }
-
-@media print {
-  .prose { font-size: 11pt; max-width: none !important; }
-  .prose pre, .prose .table, .prose img, .prose .diagram, .prose blockquote { break-inside: avoid; }
-  .prose h1, .prose h2, .prose h3 { break-after: avoid; }
-}

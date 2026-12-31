@@ -357,8 +357,17 @@ pub fn drive(app: &AppHandle, data: &Path) {
         let _ = window.eval(script);
         // 外面拍好照片后放一个文件，脚本看到 probeAck 再继续
         let ack = log.with_extension("ack");
+        let mut last = std::time::Instant::now();
         loop {
             std::thread::sleep(Duration::from_millis(200));
+            // 页面那边也记停顿。两边同时停是机器的问题，只有页面停才是应用卡住
+            let gap = last.elapsed().as_millis();
+            last = std::time::Instant::now();
+            if gap > 2000 {
+                if let Ok(mut f) = fs::OpenOptions::new().append(true).open(&log) {
+                    let _ = std::io::Write::write_all(&mut f, format!("停顿 线程 {gap} ms，止于 {}\n", store::now_ms() % 10_000_000).as_bytes());
+                }
+            }
             if fs::remove_file(&ack).is_ok() {
                 let _ = window.eval("window.probeAck=true");
             }

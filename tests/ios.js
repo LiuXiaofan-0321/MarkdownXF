@@ -22,6 +22,12 @@ void (async () => {
   }
   const theme = '@THEME@'
   let opened = performance.now()
+  let beat = Date.now()
+  setInterval(() => {
+    const now = Date.now()
+    if (now - beat > 2000) say(`停顿 页面 ${now - beat} ms，止于 ${now % 10_000_000}`)
+    beat = now
+  }, 100)
   try {
     addEventListener('error', (e) => say(`脚本错误 ${e.message}`))
     if (theme === 'github') {
@@ -55,6 +61,16 @@ void (async () => {
     }
     await until(() => $('.cm-content', '文字样式'), '打开样张')
     say(`打开样张 ${Math.round(performance.now() - opened)} ms`)
+    for (let i = 0; theme === 'github' && i < 3; i++) {
+      await tap('[aria-label="返回笔记列表"]')
+      await tap('.note', '架构')
+      await until(() => $('.cm-content', '客户端每十分钟'), '再开架构')
+      await tap('[aria-label="返回笔记列表"]')
+      const again = performance.now()
+      await tap('.note', '全语法样张')
+      await until(() => $('.cm-content', '文字样式'), '再开样张')
+      say(`再次打开样张 ${Math.round(performance.now() - again)} ms`)
+    }
     await tap('[aria-label="分享与导出"]')
     await tap('.menu button', '导出 PDF')
     await until(() => $('.leaf.shown'), '预览')

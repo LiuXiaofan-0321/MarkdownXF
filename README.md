@@ -25,12 +25,20 @@
 
 ## 安装
 
+### Windows
+
 从 [Releases](https://github.com/LiuXiaofan-0321/MarkdownXF/releases) 下载 `MarkdownXF_x.y.z_x64-setup.exe` 并运行，不需要管理员权限。支持 64 位的 Windows 10 和 11。
 
-> [!NOTE]
-> 1.0.1 的安装包是在 Linux 上交叉编译的，还没有在真实的 Windows 电脑上运行过，所以标为预发布。
-
 安装包没有代码签名，SmartScreen 可能提示「已保护你的电脑」，点「更多信息」再点「仍要运行」。
+
+### iPhone
+
+需要 iOS 16.4 以上。[Releases](https://github.com/LiuXiaofan-0321/MarkdownXF/releases) 里的 `MarkdownXF_x.y.z_ios_unsigned.ipa` 没有签名，苹果不允许直接安装，有两种办法：
+
+- **自己的 Apple ID：** 在电脑上用 [AltStore](https://altstore.io) 或 [Sideloadly](https://sideloadly.io) 签名并安装。免费账号每 7 天要重签一次。
+- **付费开发者账号：** 在 Xcode 里签名，可以发到 TestFlight 或 App Store。
+
+笔记存在「文件」App 的 MarkdownXF 文件夹里，也可以在应用里打开 iCloud 云盘等位置的文件夹。
 
 ## 支持的 Markdown 写法
 

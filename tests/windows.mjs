@@ -19,22 +19,32 @@ const until = async (run, what, tries = 100) => {
   assert.fail(`等不到：${what}`)
 }
 const ps = (script, env = {}) => {
-  const r = spawnSync('pwsh', ['-NoProfile', '-Command', script], { env: { ...process.env, ...env }, encoding: 'utf8' })
+  const r = spawnSync('pwsh', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8\n$ErrorActionPreference = 'Stop'\n${script}`], { env: { ...process.env, ...env }, encoding: 'utf8' })
   assert.equal(r.status, 0, r.stderr || r.stdout)
   return r.stdout.trim()
 }
 const desktop = (name) => ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
 [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $bmp.Save($env:TO)`, { TO: path.join(OUT, `${name}.png`) })
-/** 在系统的保存对话框里填好路径并确认 */
-const saveTo = (file) => ps(`$ws = New-Object -ComObject WScript.Shell
-$found = $false
-foreach ($i in 1..60) { foreach ($t in 'Save As', '另存为', 'Save') { if ($ws.AppActivate($t)) { $found = $true; break } }; if ($found) { break }; Start-Sleep -Milliseconds 100 }
-if (!$found) { throw '没有出现保存对话框' }
-Start-Sleep -Milliseconds 500
-Set-Clipboard $env:TO
-# 对话框打开时文件名已经全选，直接粘贴
-$ws.SendKeys('^v'); Start-Sleep -Milliseconds 300; $ws.SendKeys('{ENTER}')`, { TO: file })
+/** 在系统的保存对话框里填好路径并确认。模拟按键偶尔会丢掉 Ctrl，所以走无障碍接口 */
+const saveTo = (file) => ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace Native -Name Win -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);'
+$h = [IntPtr]::Zero
+foreach ($i in 1..100) { foreach ($t in 'Save As', '另存为') { $h = [Native.Win]::FindWindow('#32770', $t); if ($h -ne [IntPtr]::Zero) { break } }; if ($h -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 100 }
+if ($h -eq [IntPtr]::Zero) { throw '没有出现保存对话框' }
+$dialog = [Windows.Automation.AutomationElement]::FromHandle($h)
+function find($id, $type) {
+  $byId = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+  $byType = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, $type)
+  $c = [Windows.Automation.AndCondition]::new([Windows.Automation.Condition[]]@($byId, $byType))
+  foreach ($i in 1..50) { $e = $dialog.FindFirst([Windows.Automation.TreeScope]::Descendants, $c); if ($e) { return $e }; Start-Sleep -Milliseconds 100 }
+  throw "对话框里没有 $id"
+}
+$name = (find '1001' ([Windows.Automation.ControlType]::Edit)).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+$suggested = $name.Current.Value
+$name.SetValue($env:TO)
+(find '1' ([Windows.Automation.ControlType]::Button)).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+$suggested`, { TO: file })
 
 fs.mkdirSync(OUT, { recursive: true })
 for (const d of ['docs/接口', 'node_modules/x', 'src']) fs.mkdirSync(path.join(PROJECT, d), { recursive: true })
@@ -167,7 +177,7 @@ try {
       if (id === 'github') desktop('win-export')
       const file = path.join(OUT, `win-${id}.pdf`)
       await page.locator('footer .big').click()
-      saveTo(file)
+      assert.match(saveTo(file), /^Markdown 全语法样张/, '默认文件名用文稿标题')
       const from = Date.now()
       await until(() => fs.existsSync(file) && fs.statSync(file).size > 0, `导出 ${id}`, 300)
       await page.locator('.sheet').waitFor({ state: 'detached' })

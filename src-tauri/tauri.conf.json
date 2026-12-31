@@ -19,6 +19,7 @@
         "minWidth": 420,
         "minHeight": 480,
         "center": true,
+        "preventOverflow": true,
         "decorations": false,
         "shadow": true,
         "visible": false,

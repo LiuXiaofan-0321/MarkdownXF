@@ -33,7 +33,8 @@ foreach ($i in 1..60) { foreach ($t in 'Save As', '另存为', 'Save') { if ($ws
 if (!$found) { throw '没有出现保存对话框' }
 Start-Sleep -Milliseconds 500
 Set-Clipboard $env:TO
-$ws.SendKeys('^a'); Start-Sleep -Milliseconds 100; $ws.SendKeys('^v'); Start-Sleep -Milliseconds 200; $ws.SendKeys('{ENTER}')`, { TO: file })
+# 对话框打开时文件名已经全选，直接粘贴
+$ws.SendKeys('^v'); Start-Sleep -Milliseconds 300; $ws.SendKeys('{ENTER}')`, { TO: file })
 
 fs.mkdirSync(OUT, { recursive: true })
 for (const d of ['docs/接口', 'node_modules/x', 'src']) fs.mkdirSync(path.join(PROJECT, d), { recursive: true })
@@ -124,6 +125,8 @@ try {
     await page.getByLabel('显示笔记列表').click()
     console.log('通过 侧栏与列表')
 
+    const [bottom, area] = await page.evaluate(() => [screenY + outerHeight, screen.availTop + screen.availHeight])
+    assert.ok(bottom <= area + 8, `窗口底边 ${bottom} 超出可用区域 ${area}`)
     const size = () => page.evaluate(() => [innerWidth, innerHeight, screen.width, screen.height])
     const before = await size()
     for (const leave of ['F11', 'Escape', 'button']) {

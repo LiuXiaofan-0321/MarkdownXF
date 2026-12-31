@@ -3,8 +3,8 @@ void (async () => {
   const say = (s) => (window.probe ??= []).push(s)
   const wait = (t) => new Promise((r) => setTimeout(r, t))
   const $ = (css, text = '') => [...document.querySelectorAll(css)].find((e) => e.textContent.includes(text))
-  const until = async (run, what) => {
-    for (let i = 0; i < 100; i++) {
+  const until = async (run, what, seconds = 15) => {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
       const v = await run()
       if (v) return v
       await wait(100)
@@ -13,7 +13,7 @@ void (async () => {
   }
   const tap = async (css, text = '') => (await until(() => $(css, text), `${css} ${text}`)).click()
   const shot = async (name) => {
-    await wait(700)
+    await wait(2500)
     window.probeAck = false
     say(`截图 ${name}`)
     for (let i = 0; i < 1200 && !window.probeAck; i++) await wait(100)
@@ -58,7 +58,8 @@ void (async () => {
     if (theme === 'github') await shot('导出')
     const from = performance.now()
     await tap('footer .big')
-    await until(() => !$('.sheet') || $('.sheet .error, .toast'), '导出结束')
+    await until(() => !$('.sheet') || $('.sheet .error'), '导出结束', 60)
+    if ($('.sheet .error')) throw Error($('.sheet .error').textContent)
     say(`通过 导出 ${theme} ${Math.round(performance.now() - from)} ms`)
     if (theme === 'github') await shot('分享')
   } catch (e) {

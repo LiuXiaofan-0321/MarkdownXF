@@ -1,0 +1,21 @@
+{
+  "name": "markdown-xf-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "esbuild": "^0.28.2",
+    "lucide": "^1.98.0",
+    "markdown-it": "^15.3.0",
+    "playwright-core": "^1.66.1"
+  }
+}

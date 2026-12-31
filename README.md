@@ -33,7 +33,7 @@
 
 ### iPhone
 
-需要 iOS 16.4 以上。[Releases](https://github.com/LiuXiaofan-0321/MarkdownXF/releases) 里的 `MarkdownXF_x.y.z_ios_unsigned.ipa` 没有签名，苹果不允许直接安装，有两种办法：
+需要 iOS 16.4 以上。目前只在模拟器里测过，还没有在真实 iPhone 上试过。[Releases](https://github.com/LiuXiaofan-0321/MarkdownXF/releases) 里的 `MarkdownXF_x.y.z_ios_unsigned.ipa` 没有签名，苹果不允许直接安装，有两种办法：
 
 - **自己的 Apple ID：** 在电脑上用 [AltStore](https://altstore.io) 或 [Sideloadly](https://sideloadly.io) 签名并安装。免费账号每 7 天要重签一次。
 - **付费开发者账号：** 在 Xcode 里签名，可以发到 TestFlight 或 App Store。

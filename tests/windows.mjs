@@ -26,12 +26,14 @@ const ps = (script, env = {}) => {
 const desktop = (name) => ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
 [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $bmp.Save($env:TO)`, { TO: path.join(OUT, `${name}.png`) })
-/** 在系统的保存对话框里填好路径并确认，返回它建议的文件名 */
-const saveTo = (file, hint) => {
-  const r = spawnSync('pwsh', ['-NoProfile', '-File', 'tests/save-dialog.ps1', hint], { env: { ...process.env, TO: file }, encoding: 'utf8' })
+/** 核对保存对话框建议的文件名并确认，返回保存到的文件夹 */
+const confirmSave = (hint) => {
+  const r = spawnSync('pwsh', ['-NoProfile', '-File', 'tests/save-dialog.ps1', hint], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stderr || r.stdout)
   return r.stdout.trim()
 }
+/** 找不到导出的文件时，列出用户文件夹里刚生成的 PDF */
+const strays = () => ps(`Get-ChildItem $env:USERPROFILE, . -Recurse -Filter *.pdf -ErrorAction SilentlyContinue | Where-Object LastWriteTime -gt (Get-Date).AddMinutes(-5) | ForEach-Object FullName`)
 
 fs.mkdirSync(OUT, { recursive: true })
 for (const d of ['docs/接口', 'node_modules/x', 'src']) fs.mkdirSync(path.join(PROJECT, d), { recursive: true })
@@ -164,10 +166,15 @@ try {
       if (id === 'github') desktop('win-export')
       const file = path.join(OUT, `win-${id}.pdf`)
       await page.locator('footer .big').click()
-      saveTo(file, 'Markdown 全语法样张') // 默认文件名用文稿标题，不是的话这里就找不到输入框
+      const saved = path.join(confirmSave('Markdown 全语法样张'), 'Markdown 全语法样张.pdf')
       const from = Date.now()
-      await until(() => fs.existsSync(file) && fs.statSync(file).size > 0, `导出 ${id}`, 300)
+      await until(() => fs.existsSync(saved), `导出 ${id}`, 300).catch((e) => {
+        console.log(`应在 ${saved}，实际新生成：${strays() || '无'}`)
+        throw e
+      })
       await page.locator('.sheet').waitFor({ state: 'detached' })
+      fs.copyFileSync(saved, file)
+      fs.rmSync(saved)
       const raw = fs.readFileSync(file).toString('latin1')
       const pages = (raw.match(/\/Type \/Page\b/g) ?? []).length
       console.log(`通过 导出 ${id}：${pages} 页，${Math.round(raw.length / 1024)} KB，${Date.now() - from} ms`)

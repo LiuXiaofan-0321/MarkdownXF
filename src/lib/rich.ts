@@ -32,10 +32,9 @@ export async function math(el: HTMLElement, source: string, display: boolean) {
 
 let mermaid: Promise<typeof import('mermaid').default> | undefined
 let count = 0
-export async function diagram(el: HTMLElement, source: string) {
+export async function diagram(el: HTMLElement, source: string, dark = document.documentElement.dataset.theme === 'dark') {
   mermaid ??= import('mermaid').then((m) => m.default)
   const m = await mermaid
-  const dark = document.documentElement.dataset.theme === 'dark'
   m.initialize({
     startOnLoad: false,
     securityLevel: 'strict',

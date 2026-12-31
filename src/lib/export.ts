@@ -37,7 +37,7 @@ async function build(doc: Doc, mathml: boolean): Promise<HTMLElement> {
         }, () => img.replaceWith(img.alt)))
     })
     await Promise.all(jobs)
-    for (const d of root.querySelectorAll<HTMLElement>('.diagram')) await diagram(d, d.textContent ?? '')
+    for (const d of root.querySelectorAll<HTMLElement>('.diagram')) await diagram(d, d.textContent ?? '', false)
     root.querySelectorAll('[data-line]').forEach((e) => e.removeAttribute('data-line'))
     root.querySelectorAll('input.check').forEach((e) => e.setAttribute('disabled', ''))
   } finally {

@@ -25,7 +25,7 @@
 从 [Releases](https://github.com/LiuXiaofan-0321/MarkdownXF/releases) 下载 `MarkdownXF_x.y.z_x64-setup.exe` 并运行，不需要管理员权限。支持 64 位的 Windows 10 和 11。
 
 > [!NOTE]
-> 1.0.0 的安装包是在 Linux 上交叉编译的，还没有在真实的 Windows 电脑上运行过，所以标为预发布。
+> 1.0.1 的安装包是在 Linux 上交叉编译的，还没有在真实的 Windows 电脑上运行过，所以标为预发布。
 
 安装包没有代码签名，SmartScreen 可能提示「已保护你的电脑」，点「更多信息」再点「仍要运行」。
 

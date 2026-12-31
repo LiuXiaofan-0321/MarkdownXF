@@ -73,7 +73,7 @@ function move(from: string, to: string) {
 const commands: Record<string, (a: any) => unknown> = {
   boot: (): Boot => ({
     state: { settings: { theme: params.get('theme') ?? 'light' }, ...state }, library: params.has('welcome') ? null : snapshot(), missing: null,
-    open: params.getAll('open'), recents: [], drafts: [], version: '1.0.0',
+    open: params.getAll('open'), recents: [], drafts: [], version: '1.0.1',
   }),
   save_state: ({ state: s }) => void (state = s),
   choose_library: () => snapshot(),

@@ -7,7 +7,7 @@
 
   let { doc }: { doc: Doc } = $props()
   let list = $state.raw<Version[] | null>(null)
-  let current = $state<Version | null>(null)
+  let current = $state.raw<Version | null>(null)
   let text = $state<string | null>(null)
   const rows = $derived(text === null ? [] : compare(doc.text, text))
 
